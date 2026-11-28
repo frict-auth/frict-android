@@ -132,6 +132,11 @@ class MainActivity : ComponentActivity() {
                             else -> AccountList()
                         }
                         TextButton(onClick = ::openPrivacyPolicy) { Text(stringResource(R.string.privacy_policy)) }
+                        Text(
+                            stringResource(R.string.app_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
