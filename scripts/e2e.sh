@@ -355,6 +355,7 @@ else
   adb shell am start -W -a android.intent.action.VIEW -d "'$link'" "$PACKAGE" >/dev/null
 fi
 wait_for_text Enroll
+scroll_down
 wait_for_text "$version_line"
 [[ $MODE == fingerprint ]] && tap_text "$MODE_LABEL"
 
@@ -405,6 +406,7 @@ enroll() {
 enroll "$user_id" "$link" android-e2e
 unlocks_with() { echo "Approve sign-ins with: $1. To change, remove the account, then enroll again."; }
 wait_for_text "$(unlocks_with "$MODE_LABEL")"
+scroll_down
 wait_for_text "$version_line"
 
 # unlock_prompt TITLE: answers the prompt titled TITLE the way MODE allows.

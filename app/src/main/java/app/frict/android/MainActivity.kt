@@ -120,7 +120,7 @@ class MainActivity : ComponentActivity() {
                     val scroll = rememberScrollState()
                     val form = accounts.isEmpty() || adding || naming != null
                     Column(
-                        if (form) Modifier.padding(24.dp) else Modifier.verticalScroll(scroll).padding(24.dp),
+                        Modifier.verticalScroll(scroll).padding(24.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
