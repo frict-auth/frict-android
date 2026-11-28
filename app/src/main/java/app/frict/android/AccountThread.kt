@@ -1,10 +1,20 @@
 package app.frict.android
 
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 
-/** One thread for every account operation, so no two touch the keys or the store at once. */
-val accountThread: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor()
+/** Most requests in flight at once from polls and FID updates. */
+private const val NETWORK_THREADS = 16
+
+/** One thread for writes to the saved accounts and to Keystore, so no two run at once. */
+val accountThread: ExecutorService = Executors.newSingleThreadExecutor()
+
+/** Polls and FID updates. */
+val networkThreads: ScheduledExecutorService = Executors.newScheduledThreadPool(NETWORK_THREADS)
+
+/** Requests the user waits on, such as answers, which never queue behind polls. */
+val requestThreads: ExecutorService = Executors.newCachedThreadPool()
 
 fun approvals(account: Account) = Approvals(
     account = account,

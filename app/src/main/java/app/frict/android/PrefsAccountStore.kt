@@ -11,6 +11,9 @@ private const val LEGACY_HOST = "host"
 private const val LEGACY_USER_ID = "user_id"
 private const val LEGACY_UNLOCK_MODE = "unlock_mode"
 
+/** Serialises each read-modify-write of the saved accounts, from any thread. */
+private val lock = Any()
+
 /** The accounts as JSON in shared preferences; a single account saved by an older version is moved in on first use. */
 // The KTX edit {} discards commit()'s result, which add and remove report.
 @SuppressLint("UseKtx")
@@ -18,7 +21,9 @@ class PrefsAccountStore(context: Context) : AccountStore {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val legacy = context.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE)
 
-    override fun load(): List<Account> {
+    override fun load(): List<Account> = synchronized(lock) { loadUnlocked() }
+
+    private fun loadUnlocked(): List<Account> {
         val saved = prefs.getString(KEY_ACCOUNTS, null)?.let(::accountsFromJson).orEmpty()
         if (!legacy.contains(LEGACY_HOST)) return saved
         val migrated = withLegacyAccount(
@@ -31,11 +36,11 @@ class PrefsAccountStore(context: Context) : AccountStore {
         return migrated
     }
 
-    override fun add(account: Account): Boolean = save(load() + account)
+    override fun add(account: Account): Boolean = synchronized(lock) { save(load() + account) }
 
-    override fun remove(account: Account): Boolean = save(load() - account)
+    override fun remove(account: Account): Boolean = synchronized(lock) { save(load() - account) }
 
-    override fun replace(old: Account, new: Account): Boolean = save(load().map { if (it == old) new else it })
+    override fun replace(old: Account, new: Account): Boolean = synchronized(lock) { save(load().map { if (it == old) new else it }) }
 
     private fun save(accounts: List<Account>) = prefs.edit().putString(KEY_ACCOUNTS, accountsToJson(accounts)).commit()
 }

@@ -48,8 +48,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
 
 /** One account on screen. */
 private class AccountUi(val account: Account) {
@@ -93,17 +91,15 @@ class MainActivity : ComponentActivity() {
         if (granted) scanning = true else status = getString(R.string.camera_refused)
     }
 
-    /** The ID of the challenge on screen for each account, for the account thread. */
+    /** The ID of the challenge on screen for each account, for the poll threads. */
     private val shownIds = ConcurrentHashMap<Account, String>()
-
-    /** Bumped on every resume and pause; a poll loop runs while its generation is current. */
-    private val pollGeneration = AtomicInteger()
-
-    /** The generation whose poll loop is running, if any; only the account thread touches it. */
-    private var pollingGeneration: Int? = null
     private var resumed = false
 
     private val store get() = PrefsAccountStore(applicationContext)
+
+    private val poller = Poller(networkThreads, { store.load() }, ::approvals, { shownIds[it] }) { account, poll ->
+        runOnUiThread { apply(account, poll.update) }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -146,20 +142,11 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumed = true
-        pollGeneration.incrementAndGet()
-        accountThread.execute { checkApprovalKeys() }
-        startPolling()
+        requestThreads.execute { checkApprovalKeys() }
+        poller.start()
     }
 
-    /** Starts the poll loop of the current generation unless it is running. */
-    private fun startPolling() = accountThread.execute {
-        val generation = pollGeneration.get()
-        if (pollingGeneration == generation) return@execute
-        pollingGeneration = generation
-        poll(generation)
-    }
-
-    /** On the account thread: whether Keystore still holds a usable approval_key for each account. */
+    /** Off the main thread: whether Keystore still holds a usable approval_key for each account. */
     private fun checkApprovalKeys() {
         for (account in store.load()) {
             val lost = try {
@@ -205,7 +192,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         resumed = false
-        pollGeneration.incrementAndGet()
+        poller.stop()
         super.onPause()
     }
 
@@ -230,7 +217,7 @@ class MainActivity : ComponentActivity() {
         intent.removeExtra(EXTRA_CHALLENGE_ID)
         intent.removeExtra(EXTRA_USER_ID)
         userId ?: return
-        accountThread.execute {
+        requestThreads.execute {
             val owned = pushedChallenge(LoginPush(id, userId), store.load(), ::approvals) ?: return@execute
             runOnUiThread { apply(owned.account, PollUpdate.Show(owned.challenge)) }
         }
@@ -472,23 +459,6 @@ class MainActivity : ComponentActivity() {
         if (c == null) shownIds.remove(ui.account) else shownIds[ui.account] = c.id
     }
 
-    /**
-     * On the account thread: one poll of every account, then the next after the shortest
-     * interval a server set. With no account the loop stops; enrolling starts it again.
-     */
-    private fun poll(generation: Int) {
-        if (generation != pollGeneration.get()) return
-        val saved = store.load()
-        if (saved.isEmpty()) {
-            pollingGeneration = null
-            return
-        }
-        val polls = pollAll(saved, shownIds, ::approvals)
-        runOnUiThread { polls.forEach { (account, poll) -> apply(account, poll.update) } }
-        val next = polls.minOf { it.second.nextSeconds }
-        accountThread.schedule({ poll(generation) }, next, TimeUnit.SECONDS)
-    }
-
     private fun apply(account: Account, update: PollUpdate) {
         val ui = ui(account) ?: return
         if (update !is PollUpdate.Failed) ui.pollError = null
@@ -559,7 +529,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun send(ui: AccountUi, c: Challenge, answer: Answer, approvalSigner: Signer) {
-        accountThread.execute {
+        requestThreads.execute {
             val result = approvals(ui.account).answer(c.id, answer, approvalSigner)
             runOnUiThread {
                 busy = false
@@ -628,7 +598,7 @@ class MainActivity : ComponentActivity() {
         status = null
         accounts.add(AccountUi(account))
         pushToAccounts()
-        if (resumed) startPolling()
+        if (resumed) poller.start()
     }
 
     private fun describe(result: EnrollResult): String = when (result) {

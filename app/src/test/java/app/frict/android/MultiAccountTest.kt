@@ -4,15 +4,19 @@ import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.security.Signature
 import java.security.spec.ECGenParameterSpec
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private const val OWN = "DUABCDEFGHIJKLMNOPQRSTUVWXYZ"
 private const val ADMIN = "DU234567234567234567234567AB"
 private const val OWN_CHALLENGE = "AAAAAAAAAAAAAAAAAAAAAA"
 private const val ADMIN_CHALLENGE = "BBBBBBBBBBBBBBBBBBBBBB"
+private const val HUNG = "DUHUNGHUNGHUNGHUNGHUNGHUNGAB"
 private const val NOW = 1762345678L
 
 /** One server holding one enrolled user, and that user's account and keys on this phone. */
@@ -98,7 +102,7 @@ class MultiAccountTest {
         own.server.addChallenge(OWN_CHALLENGE, username = "operator")
         admin.server.addChallenge(ADMIN_CHALLENGE, username = "admin")
         admin.server.pollInterval = 3
-        val polls = pollAll(accounts, emptyMap(), approvals).toMap()
+        val polls = accounts.associateWith { approvals(it).poll(null) }
         assertEquals("operator", ((polls.getValue(own.account).update) as PollUpdate.Show).challenge.username)
         assertEquals("admin", ((polls.getValue(admin.account).update) as PollUpdate.Show).challenge.username)
         assertEquals(3L, polls.getValue(admin.account).nextSeconds)
@@ -109,7 +113,7 @@ class MultiAccountTest {
         own.server.addChallenge(OWN_CHALLENGE)
         admin.server.addChallenge(ADMIN_CHALLENGE, state = ChallengeState.APPROVED)
         val shown = mapOf(own.account to OWN_CHALLENGE, admin.account to ADMIN_CHALLENGE)
-        val polls = pollAll(accounts, shown, approvals).toMap()
+        val polls = accounts.associateWith { approvals(it).poll(shown[it]) }
         assertEquals(PollUpdate.NoChange, polls.getValue(own.account).update)
         assertEquals(PollUpdate.Withdrawn(ADMIN_CHALLENGE), polls.getValue(admin.account).update)
     }
@@ -125,11 +129,47 @@ class MultiAccountTest {
     @Test
     fun theFidGoesToEveryAccountsServer() {
         val lost = Approvals(own.account, DeviceApi(own.server.url), { throw KeyLostException(LostKey.DEVICE_KEY) }, { NOW })
-        val results = sendFidToAll("fid-2", accounts) { if (it == own.account) lost else admin.approvals }
+        val results = mutableMapOf<Account, String>()
+        sendFidToAll("fid-2", accounts, { if (it == own.account) lost else admin.approvals }, Runnable::run) { a, r -> results[a] = r }
         assertEquals("not sent: the device_key is gone", results[own.account])
         assertEquals("fid-2", admin.server.fid)
-        sendFidToAll("fid-3", accounts, approvals)
+        sendFidToAll("fid-3", accounts, approvals, Runnable::run) { _, _ -> }
         assertEquals("fid-3", own.server.fid)
         assertEquals("fid-3", admin.server.fid)
+    }
+
+    @Test
+    fun aHungServerDelaysOnlyItsOwnAccount() {
+        HungServer().use { hung ->
+            val hungAccount = testAccount(HUNG, "hung.frict.test")
+            val stuck = Approvals(hungAccount, DeviceApi(hung.url), signerOf(p256()), { NOW })
+            val all = listOf(hungAccount, admin.account)
+            val byAccount = { a: Account -> if (a == admin.account) admin.approvals else stuck }
+            admin.server.addChallenge(ADMIN_CHALLENGE)
+            val polls = LinkedBlockingQueue<Pair<Account, Poll>>()
+            val poller = Poller(networkThreads, { all }, byAccount, { null }) { a, p -> polls.put(a to p) }
+            val interval = admin.server.pollInterval.toLong()
+            try {
+                poller.start()
+                val first = polls.poll(interval, TimeUnit.SECONDS)
+                assertEquals(admin.account, first?.first)
+                assertEquals(ADMIN_CHALLENGE, ((first?.second?.update) as PollUpdate.Show).challenge.id)
+
+                val answers = LinkedBlockingQueue<AnswerResult>()
+                requestThreads.execute { answers.put(admin.approvals.answer(ADMIN_CHALLENGE, Answer.APPROVE, signerOf(admin.approval))) }
+                assertEquals(AnswerResult.Answered(Answer.APPROVE), answers.poll(interval, TimeUnit.SECONDS))
+                assertEquals(ChallengeState.APPROVED, admin.server.challenges[ADMIN_CHALLENGE])
+
+                val fids = LinkedBlockingQueue<Account>()
+                sendFidToAll("fid-4", all, byAccount, networkThreads) { a, _ -> fids.put(a) }
+                assertEquals(admin.account, fids.poll(interval, TimeUnit.SECONDS))
+                assertEquals("fid-4", admin.server.fid)
+
+                assertTrue(hung.connections() >= 1)
+                assertTrue(polls.none { it.first == hungAccount })
+            } finally {
+                poller.stop()
+            }
+        }
     }
 }
