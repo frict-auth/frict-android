@@ -41,9 +41,7 @@ class FrictMessagingService : FirebaseMessagingService() {
             Log.w(TAG, "ignored a push with data keys ${message.data.keys}")
             return
         }
-        val owned = accountThread.submit<OwnedChallenge?> {
-            pushedChallenge(push, PrefsAccountStore(applicationContext).load(), ::approvals)
-        }.get()
+        val owned = pushedChallenge(push, PrefsAccountStore(applicationContext).load(), ::approvals)
         if (owned == null) {
             Log.i(TAG, "ignored a push: no account here has it pending")
             return
@@ -113,8 +111,8 @@ fun currentFid(context: Context): String? {
 }
 
 /** Sends [fid] to every account's server. */
-fun sendFid(context: Context, fid: String) = accountThread.execute {
-    sendFidToAll(fid, PrefsAccountStore(context).load(), ::approvals).forEach { (account, result) ->
+fun sendFid(context: Context, fid: String) = networkThreads.execute {
+    sendFidToAll(fid, PrefsAccountStore(context).load(), ::approvals, networkThreads) { account, result ->
         Log.i(TAG, "FID update for ${account.userId} on ${account.host}: $result")
     }
 }

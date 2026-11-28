@@ -1,5 +1,7 @@
 package app.frict.android
 
+import java.util.concurrent.Executor
+
 private val CHALLENGE_ID = Regex("[A-Za-z0-9_-]{22}")
 
 /** A login push (frict-server docs/device-protocol.md, Push): which challenge, for which enrolled user. */
@@ -24,14 +26,17 @@ fun pushedChallenge(push: LoginPush, accounts: List<Account>, approvals: (Accoun
 }
 
 /**
- * Sends [fid] to every account's server, returning what each said; one account's failure,
- * such as a lost device_key, doesn't stop the rest.
+ * Sends [fid] to every account's server, each request on [executor]; [report] gets what
+ * each said. One account's failure, such as a lost device_key, doesn't stop the rest.
  */
-fun sendFidToAll(fid: String, accounts: List<Account>, approvals: (Account) -> Approvals): Map<Account, String> =
-    accounts.associateWith {
-        try {
-            approvals(it).sendFid(fid).toString()
-        } catch (e: Exception) {
-            "not sent: ${e.message ?: e.javaClass.simpleName}"
+fun sendFidToAll(fid: String, accounts: List<Account>, approvals: (Account) -> Approvals, executor: Executor, report: (Account, String) -> Unit) =
+    accounts.forEach {
+        executor.execute {
+            val result = try {
+                approvals(it).sendFid(fid).toString()
+            } catch (e: Exception) {
+                "not sent: ${e.message ?: e.javaClass.simpleName}"
+            }
+            report(it, result)
         }
     }

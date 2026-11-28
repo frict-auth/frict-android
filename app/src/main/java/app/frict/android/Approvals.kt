@@ -169,10 +169,6 @@ class Approvals(
     }
 }
 
-/** One poll of every account, given the ID of the challenge each shows, if any. */
-fun pollAll(accounts: List<Account>, shownIds: Map<Account, String>, approvals: (Account) -> Approvals): List<Pair<Account, Poll>> =
-    accounts.map { it to approvals(it).poll(shownIds[it]) }
-
 private fun parsePending(r: DeviceResponse.Ok): Pair<List<String>, Long>? = try {
     val json = JSONObject(r.body)
     val ids = json.getJSONArray("challenge_ids").let { a -> List(a.length()) { a.getString(it) } }
