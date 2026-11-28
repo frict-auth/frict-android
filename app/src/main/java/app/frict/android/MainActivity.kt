@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.Bundle
+import android.provider.Settings
 import android.os.CancellationSignal
 import android.util.Log
 import androidx.activity.ComponentActivity
@@ -84,6 +85,9 @@ class MainActivity : ComponentActivity() {
     private var naming by mutableStateOf<Account?>(null)
     private var labelDraft by mutableStateOf("")
 
+    /** Why sign-in notifications can't be shown, as of the last resume. */
+    private var notificationsOff by mutableStateOf<NotificationsOff?>(null)
+
     // The check is for FragmentActivity, whose versions before fragment 1.3.0 lose results;
     // this is a ComponentActivity, and fragment 1.1.0 is on the classpath only through Firebase.
     @SuppressLint("InvalidFragmentVersionForActivityResult")
@@ -110,6 +114,7 @@ class MainActivity : ComponentActivity() {
             runOnUiThread { loaded(saved) }
         }
         deleteRetiredChannels(applicationContext)
+        createLoginChannel(applicationContext)
         setContent {
             MaterialTheme {
                 Surface(Modifier.fillMaxSize()) {
@@ -142,6 +147,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        notificationsOff = notificationsOff(applicationContext)
         requestThreads.execute { checkApprovalKeys() }
         poller.start()
     }
@@ -344,7 +350,28 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
+    private fun NotificationsOffWarning(off: NotificationsOff) {
+        Text(
+            stringResource(
+                when (off) {
+                    NotificationsOff.APP -> R.string.notifications_off
+                    NotificationsOff.CHANNEL -> R.string.login_channel_off
+                },
+            ),
+            color = MaterialTheme.colorScheme.error,
+        )
+        Button(onClick = ::openNotificationSettings) { Text(stringResource(R.string.notification_settings)) }
+    }
+
+    private fun openNotificationSettings() =
+        startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+
+    @Composable
     private fun AccountList() {
+        notificationsOff?.let {
+            NotificationsOffWarning(it)
+            HorizontalDivider()
+        }
         for (ui in accounts) {
             val c = ui.challenge ?: continue
             if (ui.keyLost != null) continue
@@ -572,7 +599,7 @@ class MainActivity : ComponentActivity() {
             deleteKeys = ::deleteKeys,
             store = store,
             api = { host -> DeviceApi("https://$host") },
-            fid = { currentFid(applicationContext) ?: NO_FID },
+            fid = { registeredFid(applicationContext) ?: NO_FID },
             unixSeconds = { System.currentTimeMillis() / 1000 },
         )
         accountThread.execute {

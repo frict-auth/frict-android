@@ -15,8 +15,8 @@ const val ENROLL_PATH = "/device/v1/enroll"
 const val MAX_ACCOUNTS = 10
 
 /**
- * Enrolls a device that has no Firebase Installation ID, such as a build without a
- * Firebase project. The server requires a non-empty fid and clears one that FCM rejects,
+ * Enrolls a device without an FCM-registered Firebase Installation ID, such as a build
+ * without a Firebase project or one whose registration failed. The server requires a non-empty fid and clears one that FCM rejects,
  * so such a device polls until it sends a real one.
  */
 const val NO_FID = "no-fid"

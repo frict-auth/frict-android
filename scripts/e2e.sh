@@ -22,12 +22,16 @@
 #    types PIN; fingerprint: touches the sensor), and requires /auth to return
 #    allow.
 # screen-lock only:
-# 3. Update: with every request answered 426 app_update_required (only if it
+# 3. Notifications off: with the notification permission revoked and refused
+#    again, the account list must say notifications are off, its button must
+#    open the app's notification settings, and once the permission is granted
+#    there the warning must be gone on going back to the app.
+# 4. Update: with every request answered 426 app_update_required (only if it
 #    carries a numeric Frict-App-Version), the app must show "Update Frict",
 #    whose button opens the app's Play listing.
-# 4. Key lost: removing the screen lock invalidates the approval_key; the app
+# 5. Key lost: removing the screen lock invalidates the approval_key; the app
 #    must say so and offer only "Remove this account".
-# 5. Remove: with the server unreachable, "Remove this account" must say the
+# 6. Remove: with the server unreachable, "Remove this account" must say the
 #    server could not be told and offer "Remove anyway"; Cancel keeps the
 #    account. With the server back, removal must return to the enrollment
 #    screen, and /auth for the user must then get 400, code 40002. The PIN is
@@ -42,8 +46,9 @@
 #    naming a user ID no account has must make no request and show nothing.
 #    Then hands the app the push frict-server would send, through FCM's
 #    receiver as Play services delivers it, with made-up details beside the
-#    IDs. Only the admin may ask for the challenge (the TLS front logs each
-#    request's signing user ID); its notification must say only "Sign-in
+#    IDs. The notification must be posted before any request for the
+#    challenge, and once it is opened only the admin may ask for the challenge
+#    (the TLS front logs each request's signing user ID); it must say only "Sign-in
 #    request", with no account label, user ID, username, IP or host, open the
 #    app on the challenge with the admin's label and the server's details,
 #    never the push's, and Approve must reach /auth. Deny on the
@@ -543,6 +548,26 @@ removed_on_server() {
 }
 
 if [[ $MODE == screen-lock ]]; then
+  notifications_off="Notifications are off for Frict, so sign-in requests show only while Frict is open."
+  adb shell pm revoke "$PACKAGE" android.permission.POST_NOTIFICATIONS
+  adb shell am start -W -n "$PACKAGE/$ACTIVITY" >/dev/null
+  wait_for_text "Don’t allow"
+  tap_text "Don’t allow"
+  wait_for_text "$notifications_off"
+  tap_text "Notification settings"
+  for ((i = 0; i < 15; i++)); do
+    top=$(adb shell dumpsys activity activities | tr -d '\r' | grep -m1 'topResumedActivity=' || true)
+    [[ $top == *com.android.settings/* ]] && break
+    sleep 1
+  done
+  [[ $top == *com.android.settings/* ]] || { echo "Notification settings opened no Settings screen; top: $top" >&2; exit 1; }
+  echo "notifications off: the app warns, and its button opens Settings: $(grep -o 'com.android.settings/[^ }]*' <<<"$top")"
+  adb shell pm grant "$PACKAGE" android.permission.POST_NOTIFICATIONS
+  adb shell input keyevent KEYCODE_BACK
+  wait_for_text "$user_label"
+  ! grep -qF "$notifications_off" <<<"$(ui_dump)" || { echo "the warning stays after notifications were allowed again" >&2; exit 1; }
+  echo "notifications allowed again: the warning is gone on resume"
+
   serve 'if ($http_frict_app_version !~ "^[0-9]+$") { return 400 "{\"error\":\"no_app_version\"}"; }
     default_type application/json;
     return 426 "{\"error\":\"app_update_required\",\"min_version\":2147483647}";'
@@ -633,10 +658,10 @@ asked=$(signers /device/v1/challenge | wc -l)
 adb logcat -c
 push challenge_id="$challenge_id" user_id=DU77777777777777777777777777 username=mallory ipaddr=198.51.100.66
 for ((i = 0; i < 30; i++)); do
-  grep -qF "ignored a push" <<<"$(adb logcat -d -s FrictPush:I)" && break
+  grep -qF "push dropped" <<<"$(adb logcat -d -s FrictPush:I)" && break
   sleep 1
 done
-grep -F "ignored a push" <<<"$(adb logcat -d -s FrictPush:I)" ||
+grep -F "push dropped" <<<"$(adb logcat -d -s FrictPush:I)" ||
   { echo "the app did not drop a push for an unknown user within 30s" >&2; exit 1; }
 unknown=$(signers /device/v1/challenge | tail -n +$((asked + 1)))
 [[ -z $unknown ]] || { echo "a push for an unknown user made challenge requests as: $unknown" >&2; exit 1; }
@@ -645,6 +670,16 @@ echo "a push for an unknown user: no request, no notification"
 
 push challenge_id="$challenge_id" user_id="$admin_id" username=mallory ipaddr=198.51.100.66
 echo "login push delivered"
+for ((i = 0; i < 30; i++)); do
+  [[ -n $(notification_extras title) ]] && break
+  sleep 1
+done
+before_open=$(signers /device/v1/challenge | tail -n +$((asked + 1)))
+[[ -n $(notification_extras title) ]] ||
+  { echo "no notification within 30s of the push; FrictPush log: $(adb logcat -d -s FrictPush:*)" >&2; exit 1; }
+[[ -z $before_open ]] || { echo "challenge requests before the notification was posted, as: $before_open" >&2; exit 1; }
+grep -F "push posted" <<<"$(adb logcat -d -s FrictPush:I)"
+echo "the notification was posted before any request for the challenge"
 open_login_notification "$admin_label" "$admin_id" "$admin_username" 203.0.113.7 mallory 198.51.100.66 "$API_HOST"
 answer Approve "Approve this sign-in" "allow allow:"
 wait_for_text "Approved."

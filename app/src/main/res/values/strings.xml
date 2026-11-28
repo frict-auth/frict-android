@@ -68,6 +68,9 @@
     <string name="channel_logins">Sign-in requests</string>
     <string name="notify_login">Sign-in request</string>
     <string name="notify_login_text">Tap to approve or deny</string>
+    <string name="notifications_off">Notifications are off for Frict, so sign-in requests show only while Frict is open.</string>
+    <string name="login_channel_off">Sign-in request notifications are off, so sign-in requests show only while Frict is open.</string>
+    <string name="notification_settings">Notification settings</string>
     <string name="key_lost_title">This account can\'t approve sign-ins</string>
     <string name="approval_key_lost_fingerprint_only">Android invalidated its approval key. With Fingerprint only, that happens when a fingerprint is added, all fingerprints are removed, or the screen lock is removed. Remove the account, then enroll again.</string>
     <string name="approval_key_lost_fingerprint_or_screen_lock">Android invalidated its approval key. With Fingerprint or screen lock, that happens when the screen lock is removed. Remove the account, then enroll again.</string>
