@@ -11,7 +11,9 @@
 #    refusing the camera once, rejecting a QR code that is not an activation
 #    link, and requiring the camera to close when the app leaves the screen and
 #    once the link is scanned. The app must suggest the label
-#    "<username> @ <host>"; it is saved as suggested.
+#    "<username> @ <host>"; it is saved as suggested. The enrollment screen
+#    and the account list must show "Frict <versionName> (<versionCode>)" as
+#    the package manager reports them for the installed app.
 #    The server must hold the app's Firebase Installation ID, registered with
 #    Firebase (which the dev API key's package and certificate restriction
 #    allows), and get it again on the app's next start.
@@ -330,6 +332,9 @@ adb shell pm clear "$PACKAGE" >/dev/null
 adb shell pm grant "$PACKAGE" android.permission.ACCESS_LOCAL_NETWORK
 adb shell pm grant "$PACKAGE" android.permission.POST_NOTIFICATIONS
 echo "Google Play services: $(adb shell dumpsys package com.google.android.gms | tr -d '\r' | sed -n 's/^ *versionName=//p' | head -1)"
+installed=$(adb shell dumpsys package "$PACKAGE" | tr -d '\r')
+version_line="Frict $(sed -n 's/^ *versionName=//p' <<<"$installed" | head -1) ($(sed -n 's/^ *versionCode=\([0-9]*\).*/\1/p' <<<"$installed" | head -1))"
+echo "installed: $version_line"
 
 if [[ $MODE == screen-lock ]]; then
   : "${CAMERA_IMAGE:?set CAMERA_IMAGE to the -camera-back imagefile of the emulator}"
@@ -350,6 +355,8 @@ else
   adb shell am start -W -a android.intent.action.VIEW -d "'$link'" "$PACKAGE" >/dev/null
 fi
 wait_for_text Enroll
+scroll_down
+wait_for_text "$version_line"
 [[ $MODE == fingerprint ]] && tap_text "$MODE_LABEL"
 
 user_label="android-e2e @ $API_HOST"
@@ -399,6 +406,8 @@ enroll() {
 enroll "$user_id" "$link" android-e2e
 unlocks_with() { echo "Approve sign-ins with: $1. To change, remove the account, then enroll again."; }
 wait_for_text "$(unlocks_with "$MODE_LABEL")"
+scroll_down
+wait_for_text "$version_line"
 
 # unlock_prompt TITLE: answers the prompt titled TITLE the way MODE allows.
 unlock_prompt() {

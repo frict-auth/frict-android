@@ -10,6 +10,10 @@ The policy is at <https://privacy.frict.app/>. "Privacy policy", at the bottom
 of every screen, opens it in the browser. A fork sets its own in
 `PRIVACY_POLICY_URL` in `app/build.gradle.kts` (and in `PrivacyPolicyUrlTest`).
 
+Below it, every screen shows the installed version as "Frict <versionName>
+(<versionCode>)": "Frict 0.4.1 (4001)" from release 0.4.1, "Frict 0.0.1-dev (1)"
+from a debug build (`docs/release.md`).
+
 ## Build and test
 
 Needs JDK 21 and an Android SDK in `ANDROID_HOME`.

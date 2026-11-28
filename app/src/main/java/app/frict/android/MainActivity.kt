@@ -120,7 +120,7 @@ class MainActivity : ComponentActivity() {
                     val scroll = rememberScrollState()
                     val form = accounts.isEmpty() || adding || naming != null
                     Column(
-                        if (form) Modifier.padding(24.dp) else Modifier.verticalScroll(scroll).padding(24.dp),
+                        Modifier.verticalScroll(scroll).padding(24.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -132,6 +132,11 @@ class MainActivity : ComponentActivity() {
                             else -> AccountList()
                         }
                         TextButton(onClick = ::openPrivacyPolicy) { Text(stringResource(R.string.privacy_policy)) }
+                        Text(
+                            stringResource(R.string.app_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
