@@ -604,6 +604,7 @@ class MainActivity : ComponentActivity() {
     private fun describe(result: EnrollResult): String = when (result) {
         is EnrollResult.Enrolled -> result.account.name
         EnrollResult.AlreadyEnrolled -> getString(R.string.already_enrolled)
+        EnrollResult.TooManyAccounts -> resources.getQuantityString(R.plurals.too_many_accounts, MAX_ACCOUNTS, MAX_ACCOUNTS)
         EnrollResult.NotAnActivationLink -> getString(R.string.not_an_activation_link)
         is EnrollResult.KeysUnavailable -> getString(R.string.keys_unavailable, result.message)
         is EnrollResult.Rejected -> getString(R.string.enroll_rejected, result.status)
