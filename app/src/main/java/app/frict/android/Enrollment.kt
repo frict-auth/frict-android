@@ -12,6 +12,8 @@ import org.json.JSONObject
 
 const val ENROLL_PATH = "/device/v1/enroll"
 
+const val MAX_ACCOUNTS = 10
+
 /**
  * Enrolls a device that has no Firebase Installation ID, such as a build without a
  * Firebase project. The server requires a non-empty fid and clears one that FCM rejects,
@@ -137,6 +139,9 @@ sealed interface EnrollResult {
 
     /** This phone already holds an account for the link's user on the link's host. */
     data object AlreadyEnrolled : EnrollResult
+
+    /** This phone already holds [MAX_ACCOUNTS] accounts. */
+    data object TooManyAccounts : EnrollResult
     data object NotAnActivationLink : EnrollResult
     data class KeysUnavailable(val message: String) : EnrollResult
     data class Rejected(val status: Int) : EnrollResult
@@ -162,7 +167,9 @@ class Enroller(
 ) {
     fun enroll(link: String, mode: UnlockMode): EnrollResult {
         val activation = parseActivation(link) ?: return EnrollResult.NotAnActivationLink
-        if (store.load().any { it.isFor(activation.host, activation.userId) }) return EnrollResult.AlreadyEnrolled
+        val accounts = store.load()
+        if (accounts.any { it.isFor(activation.host, activation.userId) }) return EnrollResult.AlreadyEnrolled
+        if (accounts.size >= MAX_ACCOUNTS) return EnrollResult.TooManyAccounts
         val aliases = newAliases()
         val result = enroll(activation, aliases, mode)
         if (result !is EnrollResult.Enrolled) deleteKeys(aliases)

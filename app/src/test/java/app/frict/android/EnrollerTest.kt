@@ -185,6 +185,28 @@ class EnrollerTest {
         assertEquals(emptyList<KeyAliases>(), deleted)
     }
 
+    private fun otherAccounts(n: Int) = List(n) { testAccount(USER_ID, host = "other$it.frict.test") }
+
+    @Test
+    fun theTenthAccountIsEnrolled() {
+        store.accounts += otherAccounts(MAX_ACCOUNTS - 1)
+        assertTrue(enroller.enroll(link, UnlockMode.FINGERPRINT_ONLY) is EnrollResult.Enrolled)
+        assertEquals(MAX_ACCOUNTS, store.accounts.size)
+    }
+
+    @Test
+    fun theEleventhAccountIsRefusedBeforeAnyKeyOrRequest() {
+        assertEquals(10, MAX_ACCOUNTS)
+        val existing = otherAccounts(MAX_ACCOUNTS)
+        store.accounts += existing
+        assertEquals(EnrollResult.TooManyAccounts, enroller.enroll(link, UnlockMode.FINGERPRINT_ONLY))
+        assertEquals(existing, store.accounts)
+        assertEquals(emptyList<KeyAliases>(), keys.made)
+        assertEquals(emptyList<KeyAliases>(), deleted)
+        assertTrue(hosts.isEmpty())
+        assertTrue(server.requests.isEmpty())
+    }
+
     @Test
     fun newAccountsGetTheirOwnKeyAliases() {
         val a = KeyAliases.random()
