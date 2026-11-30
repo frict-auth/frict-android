@@ -18,7 +18,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /** Records ACTION_VIEW starts instead of starting them; lets every other start through. */
-private class ViewRecorder : Instrumentation.ActivityMonitor() {
+class ViewRecorder : Instrumentation.ActivityMonitor() {
     val started = mutableListOf<Intent>()
 
     override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
