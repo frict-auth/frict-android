@@ -72,7 +72,7 @@ class FakeFrictServer(private val userId: String, private val code: String, priv
     }
 
     @Synchronized
-    fun addChallenge(id: String, username: String = "geoffrey", state: ChallengeState = ChallengeState.PENDING) {
+    fun addChallenge(id: String, username: String = "alice", state: ChallengeState = ChallengeState.PENDING) {
         challenges[id] = state
         details[id] = JSONObject()
             .put("challenge_id", id)
