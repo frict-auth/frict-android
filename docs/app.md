@@ -61,8 +61,8 @@ Chosen before enrolling; fixed for the key's life:
 
 ## Removal
 
-- "Remove this account" asks for confirmation naming the account, then sends
-  `/device/v1/remove` signed with its `device_key`.
+- Remove is reached from the account's menu and asks for confirmation naming
+  the account, then sends `/device/v1/remove` signed with its `device_key`.
 - On `200` or `401` (already gone) the app deletes the saved account, then its
   two keys; the keys stay if the account can't be deleted.
 - If the server can't be reached or fails, the app says so and offers "Remove
@@ -75,8 +75,8 @@ Chosen before enrolling; fixed for the key's life:
 
 - The app checks the `approval_key` each time it comes to the screen and
   before each answer, and the `device_key` on each signed request.
-- If Keystore has lost either, that account says so and offers only "Remove
-  this account" (the same server-first removal). Without the `device_key` the
+- If Keystore has lost either, that account says so and offers removal from
+  its row (the same server-first removal). Without the `device_key` the
   server can't be told, so it ends in "Remove anyway".
 
 ## Minimum app version
