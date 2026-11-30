@@ -136,7 +136,7 @@ link. Before that, install the "Signed, universal APK" (Test and release →
 Latest releases and app bundles → All app versions → the version →
 Downloads), which Google signs with the Play app signing key.
 
-### 6. At M3: release API key
+### 6. Release API key
 
 In the prod project, restrict the release Android API key to
 `app.frict.android` signed by the Play app signing key or the upload key (step
