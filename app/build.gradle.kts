@@ -14,7 +14,7 @@ val appVersionCode = appVersionName.split(".").map(String::toInt)
 android {
     namespace = "app.frict.android"
     compileSdk {
-        version = release(37)
+        version = release(37) { minorApiLevel = 1 }
     }
 
     defaultConfig {
