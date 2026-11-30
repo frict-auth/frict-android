@@ -79,6 +79,13 @@
     <string name="update_frict">Update Frict</string>
     <string name="privacy_policy">Privacy policy</string>
     <string name="app_version">Frict %1$s (%2$d)</string>
-    <string name="no_browser">No app on this phone can open web pages. The privacy policy is at %1$s.</string>
+    <string name="no_browser">No app on this phone can open web pages. The page is at %1$s.</string>
+    <string name="about">About</string>
+    <string name="about_title">About Frict</string>
+    <string name="copyright" translatable="false">Copyright (C) 2026 Geoffrey Freeman</string>
+    <string name="about_notice">Frict is free, open-source software, licensed under the GNU GPL v3.0. It is provided as is, without warranty of any kind, and without any promise of support. Suggestions and bug reports are welcome as GitHub issues.</string>
+    <string name="license_link">License text (GNU GPL v3.0)</string>
+    <string name="issues_link">GitHub issues</string>
+    <string name="close">Close</string>
     <string name="no_play_store">No app on this phone can open Google Play. Update Frict from Google Play.</string>
 </resources>

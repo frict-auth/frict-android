@@ -50,6 +50,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import java.util.concurrent.ConcurrentHashMap
 
+const val LICENSE_URL = "https://www.gnu.org/licenses/gpl-3.0.html"
+const val ISSUES_URL = "https://github.com/frict-auth/frict-android/issues"
+
 /** One account on screen. */
 private class AccountUi(val account: Account) {
     var challenge by mutableStateOf<Challenge?>(null)
@@ -84,6 +87,8 @@ class MainActivity : ComponentActivity() {
     /** The account just enrolled, saved with its default label, while the person enrolling names it. */
     private var naming by mutableStateOf<Account?>(null)
     private var labelDraft by mutableStateOf("")
+
+    private var showingAbout by mutableStateOf(false)
 
     /** Why sign-in notifications can't be shown, as of the last resume. */
     private var notificationsOff by mutableStateOf<NotificationsOff?>(null)
@@ -132,12 +137,16 @@ class MainActivity : ComponentActivity() {
                             form -> EnrollForm()
                             else -> AccountList()
                         }
-                        TextButton(onClick = ::openPrivacyPolicy) { Text(stringResource(R.string.privacy_policy)) }
+                        Row {
+                            TextButton(onClick = { openInBrowser(BuildConfig.PRIVACY_POLICY_URL) }) { Text(stringResource(R.string.privacy_policy)) }
+                            TextButton(onClick = { showingAbout = true }) { Text(stringResource(R.string.about)) }
+                        }
                         Text(
-                            stringResource(R.string.app_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
+                            versionLine(),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        if (showingAbout) AboutDialog()
                     }
                 }
             }
@@ -188,11 +197,38 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun openPrivacyPolicy() {
+    @Composable
+    private fun versionLine() = stringResource(R.string.app_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
+
+    @Composable
+    private fun AboutDialog() {
+        AlertDialog(
+            onDismissRequest = { showingAbout = false },
+            title = { Text(stringResource(R.string.about_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(versionLine())
+                    Text(stringResource(R.string.copyright))
+                    Text(stringResource(R.string.about_notice))
+                    TextButton(onClick = { leaveAboutFor(LICENSE_URL) }) { Text(stringResource(R.string.license_link)) }
+                    TextButton(onClick = { leaveAboutFor(ISSUES_URL) }) { Text(stringResource(R.string.issues_link)) }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showingAbout = false }) { Text(stringResource(R.string.close)) } },
+        )
+    }
+
+    /** Closes the dialog first, so the no-browser status isn't hidden behind it. */
+    private fun leaveAboutFor(url: String) {
+        showingAbout = false
+        openInBrowser(url)
+    }
+
+    private fun openInBrowser(url: String) {
         try {
-            startActivity(Intent(Intent.ACTION_VIEW, BuildConfig.PRIVACY_POLICY_URL.toUri()))
+            startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
         } catch (_: ActivityNotFoundException) {
-            status = getString(R.string.no_browser, BuildConfig.PRIVACY_POLICY_URL)
+            status = getString(R.string.no_browser, url)
         }
     }
 
