@@ -30,8 +30,9 @@
 #    carries a numeric Frict-App-Version), the app must show "Update Frict",
 #    whose button opens the app's Play listing.
 # 5. Key lost: removing the screen lock invalidates the approval_key; the app
-#    must say so and offer only "Remove this account".
-# 6. Remove: with the server unreachable, "Remove this account" must say the
+#    must say so, and tapping the account must explain it and offer only
+#    "Remove this account".
+# 6. Remove: with the server unreachable, removing must say the
 #    server could not be told and offer "Remove anyway"; Cancel keeps the
 #    account. With the server back, removal must return to the enrollment
 #    screen, and /auth for the user must then get 400, code 40002. The PIN is
@@ -409,8 +410,8 @@ enroll() {
   wait_for_text "$(label_of "$1")"
 }
 enroll "$user_id" "$link" android-e2e
-unlocks_with() { echo "Approve sign-ins with: $1. To change, remove the account, then enroll again."; }
-wait_for_text "$(unlocks_with "$MODE_LABEL")"
+approves_with() { echo "Approves with ${1,,}"; }
+wait_for_desc "$(approves_with "$MODE_LABEL")"
 scroll_down
 wait_for_text "$version_line"
 
@@ -445,8 +446,8 @@ if [[ $MODE == fingerprint ]]; then
   tap_text "Fingerprint or screen lock"
   enroll "$admin_id" "$admin_link" "$admin_username"
   wait_for_text "$user_label"
-  wait_for_text "$(unlocks_with "$MODE_LABEL")"
-  wait_for_text "$(unlocks_with "Fingerprint or screen lock")"
+  wait_for_desc "$(approves_with "$MODE_LABEL")"
+  wait_for_desc "$(approves_with "Fingerprint or screen lock")"
   echo "two accounts, each shown with its label and unlock mode"
   wait_server_fid "$admin_id" "$fid"
   echo "the server holds the app's FID for the admin account"
@@ -506,18 +507,25 @@ login_as() {
 login Approve "Approve this sign-in" "allow allow:"
 wait_for_text "Approved."
 
-# start_removal USER_ID: confirms "Remove this account" on the first account
-# listed, which must be USER_ID's. A poll error can appear and move the button
-# between the dump and the tap, so a tap that opens no dialog is retried.
-start_removal() {
-  local i
-  for ((i = 0; i < 3; i++)); do
-    grep -qF 'text="Remove this account"' <<<"$(ui_dump)" || scroll_down
-    tap_text "Remove this account"
-    wait_for_text "Remove $(label_of "$1")?" 5 2>/dev/null && break
-  done
+# confirm_removal USER_ID: confirms the dialog removing USER_ID's account.
+confirm_removal() {
   wait_for_text "Remove $(label_of "$1")?" 5
   tap_text Remove
+}
+
+# start_removal USER_ID: picks "Remove…" in the menu of USER_ID's account and
+# confirms it. A poll error can appear and move the menu button between the
+# dump and the tap, so a tap that opens no menu is retried.
+start_removal() {
+  local i more
+  more="More for $(label_of "$1")"
+  for ((i = 0; i < 3; i++)); do
+    grep -qiF "content-desc=\"$more\"" <<<"$(ui_dump)" || scroll_down
+    tap_desc "$more"
+    wait_for_text "Remove…" 5 2>/dev/null && break
+  done
+  tap_text "Remove…"
+  confirm_removal "$1"
 }
 
 # server_unreachable: stops the TLS front, so the app's requests are refused.
@@ -596,11 +604,13 @@ if [[ $MODE == screen-lock ]]; then
   adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME >/dev/null
   adb shell am start -W -n "$PACKAGE/$ACTIVITY" >/dev/null
   wait_for_text "This account can't approve sign-ins"
+  tap_text "This account can't approve sign-ins"
   wait_for_text "Android invalidated its approval key. With Fingerprint or screen lock, that happens when the screen lock is removed. Remove the account, then enroll again."
   echo "screen lock removed: the app says the approval key is invalidated"
 
   server_unreachable
-  start_removal "$user_id"
+  tap_text "Remove this account"
+  confirm_removal "$user_id"
   wait_for_text "The server could not be told"
   wait_for_text "Remove anyway"
   tap_text Cancel

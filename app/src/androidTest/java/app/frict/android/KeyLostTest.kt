@@ -64,9 +64,11 @@ class KeyLostTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             waitFor(text(R.string.key_lost_title))
             compose.onAllNodesWithText(text(R.string.key_lost_title)).assertCountEquals(1)
-            compose.onNodeWithText(text(R.string.approval_key_lost_fingerprint_or_screen_lock)).assertExists()
             compose.onNodeWithText(text(R.string.no_requests)).assertExists()
-            compose.onAllNodesWithText(text(R.string.remove_account))[0].performClick()
+            compose.onNodeWithText(text(R.string.approval_key_lost_fingerprint_or_screen_lock)).assertDoesNotExist()
+            compose.onNodeWithText(text(R.string.key_lost_title)).performClick()
+            compose.onNodeWithText(text(R.string.approval_key_lost_fingerprint_or_screen_lock)).assertExists()
+            compose.onNodeWithText(text(R.string.remove_account)).performClick()
             compose.onNodeWithText(text(R.string.remove_account_title, lost.name)).assertExists()
             compose.onNodeWithText(text(R.string.remove)).performClick()
             waitFor(text(R.string.server_not_told_title))
@@ -82,6 +84,8 @@ class KeyLostTest {
     @Test
     fun lostDeviceKeyIsExplained() {
         ActivityScenario.launch(MainActivity::class.java).use {
+            waitFor(text(R.string.key_lost_title))
+            compose.onNodeWithText(text(R.string.key_lost_title)).performClick()
             waitFor(text(R.string.device_key_lost))
             compose.onAllNodesWithText(text(R.string.device_key_lost)).assertCountEquals(1)
         }
