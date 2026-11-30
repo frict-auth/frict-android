@@ -4,6 +4,13 @@ The Frict approver app: push 2FA for Authentik. Server, protocol and plan:
 [frict-server](https://github.com/frict-auth/frict-server) (`docs/PLAN.md`,
 `docs/device-protocol.md`).
 
+## License
+
+Frict is free, open-source software, licensed under the
+[GNU GPL v3.0](LICENSE). It is provided as is, without warranty of any kind,
+and without any promise of support. Suggestions and bug reports are welcome
+as GitHub issues: <https://github.com/frict-auth/frict-android/issues>.
+
 ## Privacy policy
 
 The policy is at <https://privacy.frict.app/>. "Privacy policy", at the bottom
