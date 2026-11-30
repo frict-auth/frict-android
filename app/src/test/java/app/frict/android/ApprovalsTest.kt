@@ -54,12 +54,12 @@ class ApprovalsTest {
 
     @Test
     fun pollShowsTheOldestPendingChallengeWithItsDetails() {
-        server.addChallenge(FIRST, username = "geoffrey")
+        server.addChallenge(FIRST, username = "alice")
         server.addChallenge(SECOND, username = "someone")
         server.pollInterval = 7
         val expected = Challenge(
             id = FIRST,
-            username = "geoffrey",
+            username = "alice",
             ipaddr = "203.0.113.7",
             pushinfo = listOf("Domain" to "auth.example", "Application" to "Frict test"),
             type = "authentik Login request",
@@ -194,7 +194,7 @@ class ApprovalsTest {
 
     @Test
     fun openFetchesThePushedChallengeFromTheServer() {
-        server.addChallenge(FIRST, username = "geoffrey")
+        server.addChallenge(FIRST, username = "alice")
         server.addChallenge(SECOND, username = "someone")
         val update = approvals.open(SECOND)
         assertEquals("someone", (update as PollUpdate.Show).challenge.username)

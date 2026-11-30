@@ -84,13 +84,15 @@ In the prod project. The provider admits only frict-android's
 `repository_id`; the binding admits only jobs in the `release` environment,
 i.e. on `main`. The binding matches the `environment` claim, not `sub`, whose
 format differs for repos created after 2026-07-15. The service-account
-commands call the IAM API, hence `iam.googleapis.com`.
+commands call the IAM API, hence `iam.googleapis.com`. With `P` set to the
+prod project ID:
 
 ```
-P=<prod-project-id>
+(
+set -e
+: "${P:?set P to the prod project ID}"
 SA=frict-play-release@$P.iam.gserviceaccount.com
-gcloud projects describe $P --format='value(projectNumber)'
-N=<prod-project-number>
+N=$(gcloud projects describe "$P" --format='value(projectNumber)')
 POOL=projects/$N/locations/global/workloadIdentityPools/github-actions
 
 gcloud services enable iam.googleapis.com iamcredentials.googleapis.com \
@@ -112,6 +114,7 @@ R=frict-auth/frict-android
 gh variable set PLAY_WIF_PROVIDER --env release -R $R --body "$POOL/providers/github"
 gh variable set PLAY_SERVICE_ACCOUNT --env release -R $R --body "$SA"
 gh variable list --env release -R $R
+)
 ```
 
 The `play` job fails before authenticating while either variable is empty.
@@ -141,12 +144,22 @@ Downloads), which Google signs with the Play app signing key.
 In the prod project, restrict the release Android API key to
 `app.frict.android` signed by the Play app signing key or the upload key (step
 1), and to the APIs FCM needs. Repeat the app signing line for each app signing
-certificate the App signing page shows; Google gives new apps more than one:
+certificate the App signing page shows; Google gives new apps more than one.
+Set `P` to the prod project ID, `KEY_ID` to the key's ID (`gcloud services
+api-keys list --project="$P"`), `APP_SIGNING_SHA1S` to the app signing SHA-1s,
+space-separated, and `UPLOAD_SHA1` to step 1's SHA-1:
 
 ```
-gcloud services api-keys update <key-id> --project=<prod-project-id> \
-  --allowed-application=sha1_fingerprint=<app-signing-SHA1>,package_name=app.frict.android \
-  --allowed-application=sha1_fingerprint=<upload-SHA1>,package_name=app.frict.android \
+(
+set -e
+: "${P:?set P first}" "${KEY_ID:?set KEY_ID first}"
+: "${APP_SIGNING_SHA1S:?set APP_SIGNING_SHA1S first}" "${UPLOAD_SHA1:?set UPLOAD_SHA1 first}"
+allowed=()
+for sha1 in $APP_SIGNING_SHA1S $UPLOAD_SHA1; do
+  allowed+=(--allowed-application="sha1_fingerprint=$sha1,package_name=app.frict.android")
+done
+gcloud services api-keys update "$KEY_ID" --project="$P" "${allowed[@]}" \
   --api-target=service=fcmregistrations.googleapis.com \
   --api-target=service=firebaseinstallations.googleapis.com
+)
 ```
