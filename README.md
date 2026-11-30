@@ -3,6 +3,7 @@
 The Frict approver app: push 2FA for Authentik. Server, protocol and plan:
 [frict-server](https://github.com/frict-auth/frict-server) (`docs/PLAN.md`,
 `docs/device-protocol.md`).
+Privacy policy: <https://privacy.frict.app/>.
 
 ## License
 
@@ -10,16 +11,6 @@ Frict is free, open-source software, licensed under the
 [GNU GPL v3.0](LICENSE). It is provided as is, without warranty of any kind,
 and without any promise of support. Suggestions and bug reports are welcome
 as GitHub issues: <https://github.com/frict-auth/frict-android/issues>.
-
-## Privacy policy
-
-The policy is at <https://privacy.frict.app/>. "Privacy policy", at the bottom
-of every screen, opens it in the browser. A fork sets its own in
-`PRIVACY_POLICY_URL` in `app/build.gradle.kts` (and in `PrivacyPolicyUrlTest`).
-
-Below it, every screen shows the installed version as "Frict <versionName>
-(<versionCode>)": "Frict 0.4.1 (4001)" from release 0.4.1, "Frict 0.0.1-dev (1)"
-from a debug build (`docs/release.md`).
 
 ## Build and test
 
