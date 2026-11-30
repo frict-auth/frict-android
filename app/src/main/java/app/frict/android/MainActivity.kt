@@ -10,28 +10,50 @@ import android.content.pm.PackageManager
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.Bundle
-import android.provider.Settings
 import android.os.CancellationSignal
+import android.provider.Settings
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -39,13 +61,28 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import java.util.concurrent.ConcurrentHashMap
@@ -90,6 +127,9 @@ class MainActivity : ComponentActivity() {
 
     private var showingAbout by mutableStateOf(false)
 
+    /** An account whose lost key is being explained. */
+    private var explainingKeyLoss by mutableStateOf<AccountUi?>(null)
+
     /** Why sign-in notifications can't be shown, as of the last resume. */
     private var notificationsOff by mutableStateOf<NotificationsOff?>(null)
 
@@ -120,14 +160,15 @@ class MainActivity : ComponentActivity() {
         }
         deleteRetiredChannels(applicationContext)
         createLoginChannel(applicationContext)
+        enableEdgeToEdge()
         setContent {
-            MaterialTheme {
+            FrictTheme {
                 Surface(Modifier.fillMaxSize()) {
                     val scroll = rememberScrollState()
                     val form = accounts.isEmpty() || adding || naming != null
                     Column(
-                        Modifier.verticalScroll(scroll).padding(24.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                        Modifier.windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(scroll).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         if (enrollUpdateRequired || accounts.any { it.updateRequired }) UpdatePrompt()
@@ -183,10 +224,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun UpdatePrompt() {
-        Text(stringResource(R.string.update_required))
-        Button(onClick = ::openPlayListing) { Text(stringResource(R.string.update_frict)) }
-    }
+    private fun UpdatePrompt() = Banner(stringResource(R.string.update_required), stringResource(R.string.update_frict), ::openPlayListing)
 
     private fun openPlayListing() {
         val listing = "https://play.google.com/store/apps/details?id=$packageName".toUri()
@@ -387,16 +425,11 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun NotificationsOffWarning(off: NotificationsOff) {
-        Text(
-            stringResource(
-                when (off) {
-                    NotificationsOff.APP -> R.string.notifications_off
-                    NotificationsOff.CHANNEL -> R.string.login_channel_off
-                },
-            ),
-            color = MaterialTheme.colorScheme.error,
-        )
-        Button(onClick = ::openNotificationSettings) { Text(stringResource(R.string.notification_settings)) }
+        val text = when (off) {
+            NotificationsOff.APP -> R.string.notifications_off
+            NotificationsOff.CHANNEL -> R.string.login_channel_off
+        }
+        Banner(stringResource(text), stringResource(R.string.notification_settings), ::openNotificationSettings)
     }
 
     private fun openNotificationSettings() =
@@ -404,41 +437,116 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun AccountList() {
-        notificationsOff?.let {
-            NotificationsOffWarning(it)
-            HorizontalDivider()
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
+            notificationsOff?.let { NotificationsOffWarning(it) }
+            val pending = accounts.filter { it.challenge != null && it.keyLost == null }
+            for (ui in pending) ChallengeCard(ui, ui.challenge ?: continue)
+            if (pending.isEmpty()) {
+                Text(stringResource(R.string.no_requests), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text(
+                stringResource(R.string.accounts),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 8.dp).semantics { heading() },
+            )
+            OutlinedCard(Modifier.fillMaxWidth()) {
+                accounts.forEachIndexed { i, ui ->
+                    if (i > 0) HorizontalDivider()
+                    key(ui) { AccountRow(ui) }
+                }
+            }
+            Text(stringResource(R.string.accounts_explanation), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            status?.let { Text(it) }
+            FilledTonalButton(onClick = { adding = true }, enabled = !busy, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Icon(painterResource(R.drawable.ic_add), null, Modifier.size(18.dp))
+                Spacer(Modifier.size(8.dp))
+                Text(stringResource(R.string.add_account))
+            }
         }
-        for (ui in accounts) {
-            val c = ui.challenge ?: continue
-            if (ui.keyLost != null) continue
-            ChallengeCard(ui, c)
-            HorizontalDivider()
-        }
-        accounts.forEach {
-            AccountSection(it)
-            HorizontalDivider()
-        }
-        status?.let { Text(it) }
-        OutlinedButton(onClick = { adding = true }, enabled = !busy) { Text(stringResource(R.string.add_account)) }
         confirmingRemove?.let { RemoveDialog(it) }
         serverNotTold?.let { (ui, reason) -> RemoveAnywayDialog(ui, reason) }
+        explainingKeyLoss?.let { KeyLostDialog(it) }
+    }
+
+    /**
+     * Label, host and any state, all in the headline slot: ListItem pads its supporting slot to three lines once it is over 30sp.
+     * At large font sizes the unlock icons move under the text to leave it the width.
+     */
+    @Composable
+    private fun AccountRow(ui: AccountUi) {
+        val account = ui.account
+        val lost = ui.keyLost
+        val largeFont = LocalDensity.current.fontScale > 1.5f
+        ListItem(
+            modifier = if (lost != null) Modifier.clickable { explainingKeyLoss = ui } else Modifier,
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            headlineContent = {
+                Column {
+                    DottedText(account.name)
+                    DottedText(account.host, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (lost != null) {
+                        Text(stringResource(R.string.key_lost_title), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                    } else {
+                        ui.pollError?.let {
+                            Text(stringResource(R.string.poll_failed, it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                    ui.status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                    if (largeFont && lost == null) UnlockIcons(account.unlockMode)
+                }
+            },
+            trailingContent = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (lost != null) {
+                        Icon(painterResource(R.drawable.ic_warning), null, tint = MaterialTheme.colorScheme.error)
+                    } else if (!largeFont) {
+                        UnlockIcons(account.unlockMode)
+                    }
+                    AccountMenu(ui)
+                }
+            },
+        )
     }
 
     @Composable
-    private fun AccountSection(ui: AccountUi) {
-        val account = ui.account
-        Text(account.name, style = MaterialTheme.typography.titleMedium)
-        Text(stringResource(R.string.unlocks_with, stringResource(account.unlockMode.label)))
-        val lost = ui.keyLost
-        if (lost != null) {
-            Text(stringResource(R.string.key_lost_title), style = MaterialTheme.typography.titleLarge)
-            Text(stringResource(lost.explanation(account.unlockMode)))
-        } else if (ui.challenge == null) {
-            Text(stringResource(R.string.no_requests))
+    private fun AccountMenu(ui: AccountUi) {
+        var open by remember { mutableStateOf(false) }
+        Box {
+            IconButton(onClick = { open = true }, enabled = !busy) {
+                Icon(painterResource(R.drawable.ic_more_vert), stringResource(R.string.more_for, ui.account.name))
+            }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.remove_ellipsis)) },
+                    onClick = {
+                        open = false
+                        confirmingRemove = ui
+                    },
+                )
+            }
         }
-        ui.status?.let { Text(it) }
-        if (lost == null) ui.pollError?.let { Text(stringResource(R.string.poll_failed, it)) }
-        OutlinedButton(onClick = { confirmingRemove = ui }, enabled = !busy) { Text(stringResource(R.string.remove_account)) }
+    }
+
+    @Composable
+    private fun KeyLostDialog(ui: AccountUi) {
+        val lost = ui.keyLost ?: return
+        AlertDialog(
+            onDismissRequest = { explainingKeyLoss = null },
+            icon = { Icon(painterResource(R.drawable.ic_warning), null) },
+            title = { Text(stringResource(R.string.key_lost_title)) },
+            text = { Text(stringResource(lost.explanation(ui.account.unlockMode))) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        explainingKeyLoss = null
+                        confirmingRemove = ui
+                    },
+                ) { Text(stringResource(R.string.remove_account)) }
+            },
+            dismissButton = { TextButton(onClick = { explainingKeyLoss = null }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
 
     @Composable
@@ -503,17 +611,35 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun ChallengeCard(ui: AccountUi, c: Challenge) {
-        Text(stringResource(R.string.sign_in_request), style = MaterialTheme.typography.titleLarge)
-        Text(stringResource(R.string.request_account, ui.account.name))
-        if (c.ipaddr.isNotEmpty()) Text(stringResource(R.string.request_from, c.ipaddr))
-        c.pushinfo.forEach { (key, value) -> Text(stringResource(R.string.request_field, key, value)) }
-        if (c.type.isNotEmpty()) Text(c.type)
-        Button(onClick = { confirm(ui, c, Answer.APPROVE) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.approve))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            OutlinedButton(onClick = { confirm(ui, c, Answer.DENY) }, enabled = !busy) { Text(stringResource(R.string.deny)) }
-            OutlinedButton(onClick = { confirm(ui, c, Answer.NOT_ME) }, enabled = !busy) { Text(stringResource(R.string.not_me)) }
+        ElevatedCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(R.string.sign_in_request), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                DottedText(
+                    stringResource(R.string.request_account, ui.account.name),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.semantics { heading() },
+                )
+                val detail = MaterialTheme.typography.bodyMedium
+                val muted = MaterialTheme.colorScheme.onSurfaceVariant
+                if (c.ipaddr.isNotEmpty()) Text(stringResource(R.string.request_from, c.ipaddr), style = detail, color = muted)
+                c.pushinfo.forEach { (key, value) -> Text(stringResource(R.string.request_field, key, value), style = detail, color = muted) }
+                if (c.type.isNotEmpty()) Text(c.type, style = detail, color = muted)
+                Spacer(Modifier.height(8.dp))
+                Button(onClick = { confirm(ui, c, Answer.APPROVE) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.approve))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { confirm(ui, c, Answer.DENY) }, enabled = !busy, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.deny))
+                    }
+                    OutlinedButton(
+                        onClick = { confirm(ui, c, Answer.NOT_ME) },
+                        enabled = !busy,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    ) { Text(stringResource(R.string.not_me)) }
+                }
+            }
         }
     }
 
@@ -705,3 +831,56 @@ private fun isDeviceSecure(context: Context): Boolean = context.getSystemService
 private fun hasStrongBiometric(context: Context): Boolean =
     context.getSystemService(BiometricManager::class.java)
         .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
+
+@Composable
+private fun UnlockIcons(mode: UnlockMode) {
+    val description = stringResource(
+        when (mode) {
+            UnlockMode.FINGERPRINT_OR_SCREEN_LOCK -> R.string.approves_with_fingerprint_or_screen_lock
+            UnlockMode.FINGERPRINT_ONLY -> R.string.approves_with_fingerprint_only
+        },
+    )
+    val tint = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(Modifier.clearAndSetSemantics { contentDescription = description }, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        Icon(painterResource(R.drawable.ic_fingerprint), null, Modifier.size(20.dp), tint)
+        if (mode == UnlockMode.FINGERPRINT_OR_SCREEN_LOCK) Icon(painterResource(R.drawable.ic_lock), null, Modifier.size(20.dp), tint)
+    }
+}
+
+/** A tonal card with an action, as Material 3 has no banner component. */
+@Composable
+private fun Banner(text: String, action: String, onAction: () -> Unit) {
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        ),
+    ) {
+        Row(Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(painterResource(R.drawable.ic_warning), null)
+            Text(text, style = MaterialTheme.typography.bodyMedium)
+        }
+        TextButton(onClick = onAction, modifier = Modifier.align(Alignment.End).padding(end = 8.dp)) { Text(action) }
+    }
+}
+
+/**
+ * [text], wrapping only at its dots and spaces, or on one line ellipsized in the middle if a part between them is wider
+ * than the line; screen readers and tests get [text] unchanged.
+ */
+@Composable
+private fun DottedText(text: String, modifier: Modifier = Modifier, style: TextStyle = LocalTextStyle.current, color: Color = Color.Unspecified) {
+    val measurer = rememberTextMeasurer()
+    Layout(
+        content = {
+            Text(text.replace(".", ".\u200B"), color = color, style = style)
+            Text(text, color = color, style = style, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+        },
+        modifier = modifier.clearAndSetSemantics { this.text = AnnotatedString(text) },
+    ) { measurables, constraints ->
+        val wraps = text.split('.', ' ').all { measurer.measure(it, style, softWrap = false, density = this).size.width <= constraints.maxWidth }
+        val shown = measurables[if (wraps) 0 else 1].measure(constraints)
+        layout(shown.width, shown.height) { shown.place(0, 0) }
+    }
+}

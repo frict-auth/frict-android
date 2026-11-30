@@ -26,7 +26,12 @@
     <string name="unlock_fingerprint_or_screen_lock_explanation">Your fingerprint, or the PIN, pattern or password that unlocks this phone.</string>
     <string name="unlock_fingerprint_only">Fingerprint only</string>
     <string name="unlock_fingerprint_only_explanation">Only a fingerprint. Adding a fingerprint to this phone, or removing them all, invalidates the key: then remove the account and enroll again.</string>
-    <string name="unlocks_with">Approve sign-ins with: %1$s. To change, remove the account, then enroll again.</string>
+    <string name="approves_with_fingerprint_or_screen_lock">Approves with fingerprint or screen lock</string>
+    <string name="approves_with_fingerprint_only">Approves with fingerprint only</string>
+    <string name="accounts">Accounts</string>
+    <string name="accounts_explanation">Each account approves sign-ins with the unlock chosen when it was added. To change it, remove the account and add it again.</string>
+    <string name="more_for">More for %1$s</string>
+    <string name="remove_ellipsis">Remove…</string>
     <string name="needs_screen_lock">Set a screen lock (PIN, pattern or password) first: this phone can\'t enroll without one.</string>
     <string name="needs_biometric">Fingerprint only needs a fingerprint set up first. Set one up, or choose Fingerprint or screen lock.</string>
     <string name="keys_unavailable">Could not create keys: %1$s</string>

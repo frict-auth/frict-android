@@ -70,6 +70,30 @@ tap_text() {
   adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
 }
 
+# wait_for_desc DESC [SECONDS]: waits until a node's content description is exactly DESC, ignoring case.
+wait_for_desc() {
+  local i screen
+  for ((i = 0; i < ${2:-30}; i++)); do
+    screen=$(ui_dump)
+    if grep -qiF "content-desc=\"$1\"" <<<"$screen"; then return 0; fi
+    dismiss_anr "$screen"
+    sleep 1
+  done
+  echo "no \"$1\" description on screen within ${2:-30}s; it shows:" >&2
+  grep -o 'content-desc="[^"]\+"' <<<"$screen" >&2
+  return 1
+}
+
+# tap_desc DESC: taps the centre of the first node whose content description is DESC, ignoring case.
+tap_desc() {
+  local screen b x1 y1 x2 y2
+  screen=$(ui_dump)
+  b=$(grep -m1 -iF "content-desc=\"$1\"" <<<"$screen" | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ')
+  [[ -n $b ]] || { echo "no node with description \"$1\"" >&2; return 1; }
+  read -r x1 y1 x2 y2 <<<"$b"
+  adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
+}
+
 # wait_unlocked: waits for a swipe-only keyguard to go away; after boot it can
 # come up late.
 wait_unlocked() {
