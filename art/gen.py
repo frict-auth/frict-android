@@ -6,8 +6,8 @@ central 72 dp and only the 66 dp circle around (54, 54) is safe from masks.
 
 from pathlib import Path
 
-STORE = Path(__file__).parent
-RES = STORE.parent.parent / "app/src/main/res"
+ART = Path(__file__).parent
+RES = ART.parent / "app/src/main/res"
 
 AMBER = "#F2A541"
 INK = "#1B1F3B"
@@ -100,10 +100,10 @@ def main():
         "</resources>\n"
     )
     # Play masks and shadows the icon itself: a full square of the central 72 dp.
-    (STORE / "icon.svg").write_text(
+    (ART / "icon.svg").write_text(
         svg("18 18 72 72", 512, 512, f'<rect width="108" height="108" fill="{AMBER}"/>{mark_svg(INK)}')
     )
-    (STORE / "feature-graphic.svg").write_text(
+    (ART / "feature-graphic.svg").write_text(
         svg(
             f"0 0 {FEATURE_W} {FEATURE_H}",
             FEATURE_W,

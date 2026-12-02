@@ -45,7 +45,7 @@ Other titles release nothing. Setup, signing and the first upload:
 
 ## Docs
 
-- [docs/app.md](docs/app.md): behaviour the code must follow.
+- [docs/app.md](docs/app.md): how the app behaves and why.
 - [docs/development.md](docs/development.md): dependencies, static analysis, keystores, generated files.
 
 ## Contributing
