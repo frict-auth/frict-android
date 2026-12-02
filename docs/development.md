@@ -69,14 +69,14 @@ scripts/gen-signing-vectors.sh ../frict-server
 ## Artwork
 
 Original artwork, GPL-3.0 like the rest of the repo; no fonts, clip art or
-third-party assets. `docs/store/gen.py` draws it all: the launcher icon's
-vector drawables in `app/src/main/res` and the SVGs in `docs/store/`. The
-store PNGs aren't in the APK; they are uploaded by hand in Play Console:
+third-party assets. `art/gen.py` draws it all: the launcher icon's vector
+drawables in `app/src/main/res` and the SVGs in `art/`. The store PNGs
+aren't in the APK; they are uploaded by hand in Play Console:
 
 | File | Play asset | Spec |
 |---|---|---|
-| `docs/store/icon-512.png` | App icon | 512×512, 32-bit sRGB PNG, ≤ 1024 KB, full square: Play masks and shadows it |
-| `docs/store/feature-graphic.png` | Feature graphic | 1024×500, 24-bit PNG, no alpha |
+| `art/icon-512.png` | App icon | 512×512, 32-bit sRGB PNG, ≤ 1024 KB, full square: Play masks and shadows it |
+| `art/feature-graphic.png` | Feature graphic | 1024×500, 24-bit PNG, no alpha |
 
 Specs: [Play Console Help: preview assets](https://support.google.com/googleplay/android-developer/answer/9866151),
 [Google Play icon design specifications](https://developer.android.com/distribute/google-play/resources/icon-design-specifications).
@@ -84,7 +84,7 @@ Specs: [Play Console Help: preview assets](https://support.google.com/googleplay
 To regenerate, from the repo root:
 
 ```
-python3 docs/store/gen.py
-docker build -t frict-store-render docs/store
-docker run --rm -u "$(id -u):$(id -g)" -v "$PWD/docs/store:/store" frict-store-render sh /store/render.sh
+python3 art/gen.py
+docker build -t frict-art-render art
+docker run --rm -u "$(id -u):$(id -g)" -v "$PWD/art:/art" frict-art-render sh /art/render.sh
 ```

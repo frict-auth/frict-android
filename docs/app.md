@@ -1,17 +1,18 @@
 # App behaviour
 
-Rules the code must follow.
+How the app behaves, with the reason for a choice where it has one.
 
 ## Accounts and labels
 
 - The app holds up to 10 accounts (`MAX_ACCOUNTS`), on one server or several;
-  an 11th is refused before keys are created or a request is sent.
+  an 11th is refused before keys are created or a request is sent, so the
+  refusal leaves no keys behind and the activation code unspent.
 - Each account is an independent enrollment: its own host, user ID, unlock
   mode, label, and `device_key` and `approval_key` under their own Keystore
   aliases. Removal and key loss affect that account only.
 - A link for a user already on this phone (same host and user ID) is refused.
 - Every pending request and unlock prompt names its account by label;
-  notifications never do.
+  notifications never do, as they can show on the lock screen.
 - The label is suggested at enrollment as `<username> @ <hostname>` (username
   from the server's enroll reply, hostname from the link) and can be edited.
   Empty means the suggestion; it is trimmed and cut to 64 characters, and
@@ -43,7 +44,8 @@ Rules the code must follow.
 
 ### Unlock modes
 
-Chosen before enrolling; fixed for the key's life:
+Chosen before enrolling and fixed for the key's life, since Keystore sets a
+key's authentication when it creates the key:
 
 | Unlock | Key (`setUserAuthenticationParameters(0, …)`) | Needs |
 | --- | --- | --- |
@@ -52,7 +54,8 @@ Chosen before enrolling; fixed for the key's life:
 
 - The mode is saved with the account (not a secret) and shown with it.
   Changing it means removing the account and enrolling again with a new
-  activation code. An account saved without a mode is "Fingerprint only".
+  activation code. An account saved without a mode is "Fingerprint only",
+  as keys made before the choice existed were.
 - "Fingerprint" means a strong (Class 3) biometric; Class 3 face unlock
   counts.
 - Removing the screen lock invalidates either key. Adding a fingerprint, or
@@ -64,12 +67,14 @@ Chosen before enrolling; fixed for the key's life:
 - Remove is reached from the account's menu and asks for confirmation naming
   the account, then sends `/device/v1/remove` signed with its `device_key`.
 - On `200` or `401` (already gone) the app deletes the saved account, then its
-  two keys; the keys stay if the account can't be deleted.
+  two keys. The keys stay if the account can't be deleted, so no saved
+  account is left without its keys.
 - If the server can't be reached or fails, the app says so and offers "Remove
   anyway", which removes the account on this phone only. Cancel keeps it.
 - After the last account is removed, the app calls
-  `FirebaseInstallations.delete()` and returns to the enrollment screen.
-  Removing any other account keeps the Firebase installation.
+  `FirebaseInstallations.delete()`, as no account is left to push to, and
+  returns to the enrollment screen. Removing any other account keeps the
+  Firebase installation.
 
 ## Key loss
 
@@ -102,7 +107,8 @@ Chosen before enrolling; fixed for the key's life:
 - A push carries a challenge ID and the user ID the server issued at
   enrollment; the app uses nothing else in it.
 - If exactly one account has that user ID, the app posts a high-priority
-  notification at once, before any request (channel "Sign-in requests"):
+  notification at once, before any request, as FCM expects a visible
+  notification for each high-priority message (channel "Sign-in requests"):
   "Sign-in request" / "Tap to approve or deny", locked or not, with no account
   label, host, username, IP or application. It is `VISIBILITY_PRIVATE` with a
   public version saying the same.
