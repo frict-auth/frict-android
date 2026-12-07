@@ -232,6 +232,12 @@ class ApprovalsTest {
     }
 
     @Test
+    fun removalTheServerRefusesWith401IsNotTold() {
+        val other = Approvals(testAccount(USER_ID), DeviceApi(server.url), signerOf(p256()), { NOW })
+        assertEquals(ServerRemoval.NotTold("HTTP 401 unauthorized"), other.remove())
+    }
+
+    @Test
     fun removalTheServerFailsIsNotTold() {
         server.failWith = 503
         assertEquals(ServerRemoval.NotTold("HTTP 503 internal"), approvals.remove())

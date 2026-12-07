@@ -22,8 +22,9 @@ enum class ChallengeState { PENDING, APPROVED, DENIED_CANCEL, DENIED_NOT_ME, EXP
  * activation [code] for [userId], signed by the body's device_key; pending and challenge
  * want the enrolled device_key, answer the enrolled approval_key. Challenges are added
  * with [addChallenge] and their state is in [challenges]. fid, signed with the device_key,
- * sets [fid]; remove, signed with the device_key, forgets both keys. [failWith] answers
- * every request with that status instead, and [updateRequired] with 426 app_update_required.
+ * sets [fid]; remove, signed with the device_key, forgets both keys, and answers 404 once
+ * they are gone. [failWith] answers every request with that status instead, and
+ * [updateRequired] with 426 app_update_required.
  * The enroll reply carries [username], or no username if it is null, as older servers.
  */
 class FakeFrictServer(private val userId: String, private val code: String, private val username: String? = "alice") : AutoCloseable {
@@ -103,7 +104,7 @@ class FakeFrictServer(private val userId: String, private val code: String, priv
         CHALLENGE_PATH -> when {
             !verifies(r, deviceKey) -> unauthorized
             r.json.fields() != setOf("challenge_id") -> badRequest
-            challenges[r.json.getString("challenge_id")] != ChallengeState.PENDING -> 404 to """{"error":"not_found"}"""
+            challenges[r.json.getString("challenge_id")] != ChallengeState.PENDING -> notFound
             else -> 200 to details.getValue(r.json.getString("challenge_id")).toString()
         }
         ANSWER_PATH -> if (!verifies(r, approvalKey)) unauthorized else answer(r.json)
@@ -116,6 +117,7 @@ class FakeFrictServer(private val userId: String, private val code: String, priv
             }
         }
         REMOVE_PATH -> when {
+            deviceKey == null -> notFound
             !verifies(r, deviceKey) -> unauthorized
             r.json.length() != 0 -> badRequest
             else -> {
@@ -173,6 +175,7 @@ class FakeFrictServer(private val userId: String, private val code: String, priv
 }
 
 private val unauthorized = 401 to """{"error":"unauthorized"}"""
+private val notFound = 404 to """{"error":"not_found"}"""
 private val badRequest = 400 to """{"error":"bad_request"}"""
 
 private fun p256(spki: String): PublicKey = KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(b64url(spki)))
