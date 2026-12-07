@@ -47,6 +47,9 @@ fun notificationsOff(appEnabled: Boolean, channelImportance: Int?): Notification
 sealed interface PushAction {
     data class Malformed(val keys: Set<String>) : PushAction
     data class NoAccount(val userId: String, val matches: Int) : PushAction
+
+    /** For an account removed here whose server still pushes: no notification; ask the server again to remove it. */
+    data class RetryRemoval(val removals: List<PendingRemoval>) : PushAction
     data class Off(val reason: NotificationsOff, val account: Account, val challengeId: String) : PushAction
     data class Notify(val account: Account, val challengeId: String) : PushAction
 }
@@ -55,10 +58,11 @@ sealed interface PushAction {
  * What to do with a push of [data], without a request to any server: the notification
  * names nothing the server would say, and the app asks for the challenge once opened.
  */
-fun pushAction(data: Map<String, String>, accounts: List<Account>, off: NotificationsOff?): PushAction {
+fun pushAction(data: Map<String, String>, accounts: List<Account>, pending: List<PendingRemoval>, off: NotificationsOff?): PushAction {
     val push = parsePush(data) ?: return PushAction.Malformed(data.keys)
     val account = pushedAccount(push, accounts)
-        ?: return PushAction.NoAccount(push.userId, accounts.count { it.userId == push.userId })
+        ?: return pending.filter { it.userId == push.userId }.takeIf { it.isNotEmpty() }?.let { PushAction.RetryRemoval(it) }
+            ?: PushAction.NoAccount(push.userId, accounts.count { it.userId == push.userId })
     return off?.let { PushAction.Off(it, account, push.challengeId) } ?: PushAction.Notify(account, push.challengeId)
 }
 

@@ -48,9 +48,14 @@ fun receivePush(context: Context, data: Map<String, String>) {
 }
 
 private fun handlePush(context: Context, data: Map<String, String>) {
-    when (val action = pushAction(data, PrefsAccountStore(context).load(), notificationsOff(context))) {
+    val store = PrefsAccountStore(context)
+    when (val action = pushAction(data, store.load(), store.pendingRemovals(), notificationsOff(context))) {
         is PushAction.Malformed -> Log.w(TAG, "push dropped: not a login push; data keys ${action.keys}")
         is PushAction.NoAccount -> Log.i(TAG, "push dropped: ${action.matches} accounts here have user ID ${action.userId}, want 1")
+        is PushAction.RetryRemoval -> {
+            Log.i(TAG, "push dropped: user ID ${action.removals.first().userId} was removed here; asking its server again")
+            retryRemovals(context, action.removals)
+        }
         is PushAction.Off -> Log.w(TAG, "push not shown: ${describe(action.reason)} (challenge ${action.challengeId}, ${action.account.userId})")
         is PushAction.Notify -> {
             postSignInNotification(context, action.account, action.challengeId)
@@ -63,6 +68,12 @@ private fun describe(off: NotificationsOff) = when (off) {
     NotificationsOff.APP -> "the app's notifications are disabled or not permitted"
     NotificationsOff.CHANNEL -> "the $LOGIN_CHANNEL notification channel is disabled"
 }
+
+/** Asks the server of each of [removals] again to remove its enrollment, and logs what each said. Blocks. */
+fun retryRemovals(context: Context, removals: List<PendingRemoval>) =
+    retryRemovals(removals, ::tellRemoved, PrefsAccountStore(context), ::deleteKey).forEach { (removal, told) ->
+        Log.i(TAG, "pending removal of ${removal.userId} on ${removal.host}: $told")
+    }
 
 /** Creates the logins channel, or leaves it as the user set it. */
 fun createLoginChannel(context: Context) = context.getSystemService(NotificationManager::class.java)

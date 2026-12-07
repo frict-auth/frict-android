@@ -43,29 +43,42 @@ class PushTest {
 
     @Test
     fun aPushForOneAccountIsNotifiedAtOnce() {
-        assertEquals(PushAction.Notify(account, ID), pushAction(login, listOf(other, account), null))
+        assertEquals(PushAction.Notify(account, ID), pushAction(login, listOf(other, account), emptyList(), null))
     }
 
     @Test
     fun aPushForNoAccountIsDropped() {
-        assertEquals(PushAction.NoAccount(USER, 0), pushAction(login, listOf(other), null))
+        assertEquals(PushAction.NoAccount(USER, 0), pushAction(login, listOf(other), emptyList(), null))
     }
 
     @Test
     fun aPushForAUserIdOnTwoAccountsIsDropped() {
         val twin = account.copy(host = "twin.frict.test")
-        assertEquals(PushAction.NoAccount(USER, 2), pushAction(login, listOf(account, twin), null))
+        assertEquals(PushAction.NoAccount(USER, 2), pushAction(login, listOf(account, twin), emptyList(), null))
+    }
+
+    @Test
+    fun aPushForAPendingRemovalRetriesItWithoutANotification() {
+        val removal = PendingRemoval(account)
+        val elsewhere = PendingRemoval(other)
+        assertEquals(PushAction.RetryRemoval(listOf(removal)), pushAction(login, listOf(other), listOf(elsewhere, removal), null))
+        assertEquals(PushAction.RetryRemoval(listOf(removal)), pushAction(login, emptyList(), listOf(removal), NotificationsOff.APP))
+    }
+
+    @Test
+    fun anAccountWinsOverAPendingRemovalOfTheSameUserId() {
+        assertEquals(PushAction.Notify(account, ID), pushAction(login, listOf(account), listOf(PendingRemoval(account)), null))
     }
 
     @Test
     fun aMalformedPushIsDroppedBeforeLookingForItsAccount() {
-        assertEquals(PushAction.Malformed(setOf("user_id")), pushAction(mapOf("user_id" to USER), listOf(account), null))
+        assertEquals(PushAction.Malformed(setOf("user_id")), pushAction(mapOf("user_id" to USER), listOf(account), emptyList(), null))
     }
 
     @Test
     fun aPushWhileNotificationsAreOffSaysWhy() {
-        assertEquals(PushAction.Off(NotificationsOff.APP, account, ID), pushAction(login, listOf(account), NotificationsOff.APP))
-        assertEquals(PushAction.Off(NotificationsOff.CHANNEL, account, ID), pushAction(login, listOf(account), NotificationsOff.CHANNEL))
+        assertEquals(PushAction.Off(NotificationsOff.APP, account, ID), pushAction(login, listOf(account), emptyList(), NotificationsOff.APP))
+        assertEquals(PushAction.Off(NotificationsOff.CHANNEL, account, ID), pushAction(login, listOf(account), emptyList(), NotificationsOff.CHANNEL))
     }
 
     @Test

@@ -69,6 +69,9 @@ sealed interface ServerRemoval {
 
     /** The server could not be reached, failed, or refused the request; it may still hold the enrollment. */
     data class NotTold(val reason: String) : ServerRemoval
+
+    /** Keystore lost the device_key, so the server can never be told. */
+    data class KeyLost(val reason: String) : ServerRemoval
 }
 
 sealed interface FidResult {
@@ -125,19 +128,7 @@ class Approvals(
     }
 
     /** Asks the server to delete this enrollment. */
-    fun remove(): ServerRemoval {
-        val response = try {
-            post(REMOVE_PATH, JSONObject(), deviceSigner)
-        } catch (e: Exception) {
-            return ServerRemoval.NotTold(e.message ?: e.javaClass.simpleName)
-        }
-        return when {
-            response == UpdateRequired -> UpdateRequired
-            response is DeviceResponse.Ok && response.status == HttpURLConnection.HTTP_OK -> ServerRemoval.Removed
-            response is DeviceResponse.Ok && response.status == HttpURLConnection.HTTP_UNAUTHORIZED -> ServerRemoval.AlreadyGone
-            else -> ServerRemoval.NotTold(describe(response))
-        }
-    }
+    fun remove(): ServerRemoval = removeEnrollment(api, account.userId, deviceSigner, unixSeconds)
 
     private fun fetch(id: String): PollUpdate {
         val response = post(CHALLENGE_PATH, JSONObject().put("challenge_id", id), deviceSigner)
@@ -166,6 +157,24 @@ class Approvals(
     private fun post(path: String, json: JSONObject, signer: Signer): DeviceResponse {
         val body = json.toString().toByteArray(Charsets.UTF_8)
         return api.post(path, body, authorization(signer, account.userId, unixSeconds(), path, body))
+    }
+}
+
+/** Asks the server at [api] to delete [userId]'s enrollment, signed by [deviceSigner]. Blocks. */
+fun removeEnrollment(api: DeviceApi, userId: String, deviceSigner: Signer, unixSeconds: () -> Long): ServerRemoval {
+    val body = "{}".toByteArray(Charsets.UTF_8)
+    val response = try {
+        api.post(REMOVE_PATH, body, authorization(deviceSigner, userId, unixSeconds(), REMOVE_PATH, body))
+    } catch (e: KeyLostException) {
+        return ServerRemoval.KeyLost(e.message.orEmpty())
+    } catch (e: Exception) {
+        return ServerRemoval.NotTold(e.message ?: e.javaClass.simpleName)
+    }
+    return when {
+        response == UpdateRequired -> UpdateRequired
+        response is DeviceResponse.Ok && response.status == HttpURLConnection.HTTP_OK -> ServerRemoval.Removed
+        response is DeviceResponse.Ok && response.status == HttpURLConnection.HTTP_UNAUTHORIZED -> ServerRemoval.AlreadyGone
+        else -> ServerRemoval.NotTold(describe(response))
     }
 }
 
