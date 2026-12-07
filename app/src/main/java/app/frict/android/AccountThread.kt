@@ -22,3 +22,11 @@ fun approvals(account: Account) = Approvals(
     deviceSigner = keystoreSigner(account.keys.device),
     unixSeconds = { System.currentTimeMillis() / 1000 },
 )
+
+/** Asks [removal]'s server to remove its enrollment, signed with its device_key. Blocks. */
+fun tellRemoved(removal: PendingRemoval) = removeEnrollment(
+    api = DeviceApi("https://${removal.host}"),
+    userId = removal.userId,
+    deviceSigner = keystoreSigner(removal.deviceKey),
+    unixSeconds = { System.currentTimeMillis() / 1000 },
+)

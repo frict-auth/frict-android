@@ -29,6 +29,18 @@ fun accountsFromJson(json: String): List<Account> = JSONArray(json).let { a ->
     }
 }
 
+/** [removals] as PrefsAccountStore saves them. */
+fun pendingRemovalsToJson(removals: List<PendingRemoval>): String = JSONArray(
+    removals.map { JSONObject().put("host", it.host).put("user_id", it.userId).put("device_key_alias", it.deviceKey) },
+).toString()
+
+fun pendingRemovalsFromJson(json: String): List<PendingRemoval> = JSONArray(json).let { a ->
+    List(a.length()) { i ->
+        val o = a.getJSONObject(i)
+        PendingRemoval(o.getString("host"), o.getString("user_id"), o.getString("device_key_alias"))
+    }
+}
+
 /**
  * [accounts] with the one account of app versions before several accounts, saved as
  * [host], [userId] and [unlockMode], first. Its keys stay at [KeyAliases.LEGACY]; one

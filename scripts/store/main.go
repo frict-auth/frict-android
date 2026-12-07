@@ -4,6 +4,7 @@
 //
 // Usage:
 //
+//	store device USER_ID       enrolled, or gone once removed
 //	store fid USER_ID          the device's stored FID
 //	store setfid USER_ID FID   replaces the stored FID
 //	store challenge USER_ID    the oldest pending challenge's ID
@@ -14,6 +15,7 @@ package main
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -38,6 +40,14 @@ func main() {
 		d, err := s.DeviceOf(ctx, args[1])
 		check(err)
 		fmt.Println(d.FID)
+	case len(args) == 2 && args[0] == "device":
+		_, err := s.DeviceOf(ctx, args[1])
+		if errors.Is(err, store.ErrNoDevice) {
+			fmt.Println("gone")
+			return
+		}
+		check(err)
+		fmt.Println("enrolled")
 	case len(args) == 3 && args[0] == "setfid":
 		check(s.SetFID(ctx, args[1], args[2]))
 	case len(args) == 2 && args[0] == "challenge":
@@ -48,7 +58,7 @@ func main() {
 		}
 		fmt.Println(base64.RawURLEncoding.EncodeToString(cs[0].ID))
 	default:
-		log.Fatal("usage: store fid USER_ID | store setfid USER_ID FID | store challenge USER_ID")
+		log.Fatal("usage: store device USER_ID | store fid USER_ID | store setfid USER_ID FID | store challenge USER_ID")
 	}
 }
 

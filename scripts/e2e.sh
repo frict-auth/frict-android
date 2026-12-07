@@ -57,11 +57,18 @@
 # 5. Not me: the first user's next login, denied with "Not me": /auth must
 #    return deny with status fraud, and the next /auth must be refused because
 #    the server paused pushes after the fraud report (FRICT_NOT_ME_COUNT=1).
-# 6. Remove one: removing the first user must remove it on the server and keep
-#    the app's Firebase installation, and the admin must still approve.
-# 7. Remove the last: with the server unreachable, "Remove anyway" must return
-#    to the enrollment screen while the server still holds the device, and
-#    delete the app's Firebase installation.
+# 6. Remove one anyway: with the server unreachable, "Remove anyway" on the
+#    first user must keep the admin and the app's Firebase installation while
+#    the server still holds the first user's device. A push for the first user
+#    must show nothing and make the app ask its server to remove it; with the
+#    server unreachable the device stays, with it back the next push removes it,
+#    and /auth for the user must get 400, code 40002. The admin must still
+#    approve.
+# 7. Remove the last anyway: with the server unreachable, "Remove anyway" must
+#    return to the enrollment screen while the server still holds the device,
+#    and delete the app's Firebase installation. With the server back, the
+#    app's next start must remove the device on the server (/auth: 400, code
+#    40002), and the start after that must not ask again.
 #
 # Needs docker and a booted, rootable emulator in ANDROID_SERIAL with screen
 # lock PIN; fingerprint also needs a strong biometric enrolled
@@ -709,23 +716,93 @@ echo "/auth after the fraud report: $paused"
 [[ $paused == "deny locked_out: Pushes paused"* ]] ||
   { echo "/auth after the fraud report: $paused, want deny locked_out: Pushes paused…" >&2; exit 1; }
 
+# device_is USER_ID WANT: waits until the server reports USER_ID's device as
+# WANT (enrolled or gone).
+device_is() {
+  local i got
+  for ((i = 0; i < 30; i++)); do
+    got=$(store device "$1")
+    [[ $got == "$2" ]] && return 0
+    sleep 1
+  done
+  echo "device of $1 on the server after 30s: $got, want $2" >&2
+  return 1
+}
+
+# remove_anyway USER_ID: with the server unreachable, removes USER_ID's
+# account with "Remove anyway"; the server must still hold its device.
+remove_anyway() {
+  server_unreachable
+  start_removal "$1"
+  wait_for_text "The server could not be told"
+  tap_text "Remove anyway"
+  wait_for_text "Removed $(label_of "$1")."
+  device_is "$1" enrolled
+  echo "removed $1 anyway; the server still holds the device"
+}
+
+# server_back: starts the TLS front again.
+server_back() {
+  docker start "$NAME-tls" >/dev/null
+  wait_healthy
+}
+
+# retried USER_ID OUTCOME: waits for the app to log the server's OUTCOME
+# (Removed, NotTold…) of the retried removal of USER_ID.
+retried() {
+  local i
+  for ((i = 0; i < 30; i++)); do
+    grep -qF "pending removal of $1 on $API_HOST: $2" <<<"$(adb logcat -d -s FrictPush:I)" && return 0
+    sleep 1
+  done
+  echo "no retried removal of $1 with $2 within 30s; FrictPush log: $(adb logcat -d -s FrictPush:I)" >&2
+  return 1
+}
+
 adb logcat -c
-start_removal "$user_id"
-wait_for_text "Removed $user_label."
+remove_anyway "$user_id"
 wait_for_text "$admin_label"
-removed_on_server "$user_id"
 installation_kept "$fid"
-echo "removed the first account; the Firebase installation is kept"
+echo "the admin account and the Firebase installation are kept"
+pending_push=CCCCCCCCCCCCCCCCCCCCCC
+push challenge_id=$pending_push user_id="$user_id"
+retried "$user_id" NotTold
+device_is "$user_id" enrolled
+[[ -z $(notification_extras title) ]] || { echo "a push for a removed account showed: $(notification_extras title)" >&2; exit 1; }
+echo "a push for the removed account, server unreachable: no notification, the device stays"
+server_back
+asked=$(signers /device/v1/remove | wc -l)
+adb logcat -c
+push challenge_id=$pending_push user_id="$user_id"
+retried "$user_id" Removed
+device_is "$user_id" gone
+retry_signers=$(signers /device/v1/remove | tail -n +$((asked + 1)) | sort -u)
+[[ $retry_signers == "$user_id" ]] || { echo "removal requests after the push came from: $retry_signers, want only $user_id" >&2; exit 1; }
+[[ -z $(notification_extras title) ]] || { echo "a push for a removed account showed: $(notification_extras title)" >&2; exit 1; }
+removed_on_server "$user_id"
+echo "a push for the removed account, server back: no notification; the app removed it on the server"
 login_as "$admin_id" "$admin_username" Approve "Approve this sign-in" "allow allow:"
 echo "the admin account still approves"
 
-server_unreachable
-start_removal "$admin_id"
-wait_for_text "The server could not be told"
-tap_text "Remove anyway"
-wait_for_text "Removed $admin_label."
+remove_anyway "$admin_id"
 wait_for_text "Not enrolled"
-[[ -n $(store fid "$admin_id") ]] || { echo "the server lost the device after a local-only removal" >&2; exit 1; }
-echo "removed anyway; the server still holds the device"
 installation_deleted "$fid"
 echo "removing the last account deleted the Firebase installation"
+server_back
+adb logcat -c
+adb shell am force-stop "$PACKAGE"
+adb shell am start -W -n "$PACKAGE/$ACTIVITY" >/dev/null
+retried "$admin_id" Removed
+device_is "$admin_id" gone
+removed_on_server "$admin_id"
+echo "the app's next start removed the admin device on the server"
+asked=$(signers /device/v1/remove | wc -l)
+adb logcat -c
+adb shell am force-stop "$PACKAGE"
+adb shell am start -W -n "$PACKAGE/$ACTIVITY" >/dev/null
+wait_for_text "Not enrolled"
+sleep 5
+again=$(signers /device/v1/remove | tail -n +$((asked + 1)))
+[[ -z $again ]] || { echo "the app asked again to remove, as: $again" >&2; exit 1; }
+! grep -F "pending removal" <<<"$(adb logcat -d -s FrictPush:I)" || { echo "a pending removal is left after the server confirmed" >&2; exit 1; }
+echo "the start after that asks no server again"

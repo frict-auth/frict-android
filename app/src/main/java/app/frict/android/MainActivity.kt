@@ -158,6 +158,7 @@ class MainActivity : ComponentActivity() {
             val saved = store.load()
             runOnUiThread { loaded(saved) }
         }
+        networkThreads.execute { retryRemovals(applicationContext, store.pendingRemovals()) }
         deleteRetiredChannels(applicationContext)
         createLoginChannel(applicationContext)
         enableEdgeToEdge()
@@ -594,7 +595,7 @@ class MainActivity : ComponentActivity() {
         serverNotTold = null
         busy = true
         accountThread.execute {
-            val removed = unenroll(ui.account, store, ::deleteKeys) { deleteInstallation(applicationContext) }
+            val removed = removeAnyway(ui.account, store, ::deleteKey) { deleteInstallation(applicationContext) }
             runOnUiThread {
                 busy = false
                 if (removed) removed(ui) else ui.status = getString(R.string.not_removed)

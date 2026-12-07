@@ -96,6 +96,24 @@ interface AccountStore {
 
     /** Saves [new] in place of [old]; returns false if it could not be saved. */
     fun replace(old: Account, new: Account): Boolean
+
+    /** Accounts removed here whose server has not confirmed the removal, in the order they were removed. */
+    fun pendingRemovals(): List<PendingRemoval>
+
+    /** Saves [account]'s [PendingRemoval] in its place, in one write; returns false if it could not be saved. */
+    fun markRemovalPending(account: Account): Boolean
+
+    /** Returns false if [removal] could not be deleted. */
+    fun forget(removal: PendingRemoval): Boolean
+}
+
+/**
+ * An account removed from this phone with "Remove anyway": no label, unlock mode or
+ * approval_key, only what signs `/device/v1/remove` until its server confirms. It is no
+ * account: never listed, polled, pushed to or counted.
+ */
+data class PendingRemoval(val host: String, val userId: String, val deviceKey: String) {
+    constructor(account: Account) : this(account.host, account.userId, account.keys.device)
 }
 
 /**
@@ -110,13 +128,48 @@ fun unenroll(account: Account, store: AccountStore, deleteKeys: (KeyAliases) -> 
     return true
 }
 
+/**
+ * Removes [account] from this phone though its server was not told: the account becomes a
+ * [PendingRemoval], then its approval_key is deleted; its device_key stays for
+ * [retryRemovals]. Once no account is left, deletes this app's Firebase installation,
+ * which the retry does not need. Returns false, keeping the keys, if the account could not
+ * be removed.
+ */
+fun removeAnyway(account: Account, store: AccountStore, deleteKey: (String) -> Unit, deleteInstallation: () -> Unit): Boolean {
+    if (!store.markRemovalPending(account)) return false
+    deleteKey(account.keys.approval)
+    if (store.load().isEmpty()) deleteInstallation()
+    return true
+}
+
+/**
+ * Asks each server of [removals] again to remove its enrollment. Once one confirms, or no
+ * longer holds it, the record is deleted, then its device_key; without the device_key
+ * nothing can ever be signed for it, so the record is deleted too. Returns what each
+ * server said.
+ */
+fun retryRemovals(
+    removals: List<PendingRemoval>,
+    tellServer: (PendingRemoval) -> ServerRemoval,
+    store: AccountStore,
+    deleteKey: (String) -> Unit,
+): List<Pair<PendingRemoval, ServerRemoval>> = removals.map { removal ->
+    val told = tellServer(removal)
+    when (told) {
+        ServerRemoval.Removed, ServerRemoval.AlreadyGone -> if (store.forget(removal)) deleteKey(removal.deviceKey)
+        is ServerRemoval.KeyLost -> store.forget(removal)
+        is ServerRemoval.NotTold, UpdateRequired -> Unit
+    }
+    removal to told
+}
+
 sealed interface RemoveResult {
     data object Removed : RemoveResult
 
     /** Gone from the server, but the account could not be removed here; the keys are kept. */
     data object NotRemovedHere : RemoveResult
 
-    /** Nothing was removed: the user decides whether to [unenroll] anyway. */
+    /** Nothing was removed: the user decides whether to [removeAnyway]. */
     data class ServerNotTold(val reason: String) : RemoveResult
 }
 
@@ -129,6 +182,7 @@ fun removeAccount(
     deleteInstallation: () -> Unit,
 ): RemoveResult = when (val told = tellServer()) {
     is ServerRemoval.NotTold -> RemoveResult.ServerNotTold(told.reason)
+    is ServerRemoval.KeyLost -> RemoveResult.ServerNotTold(told.reason)
     UpdateRequired -> UpdateRequired
     ServerRemoval.Removed, ServerRemoval.AlreadyGone ->
         if (unenroll(account, store, deleteKeys, deleteInstallation)) RemoveResult.Removed else RemoveResult.NotRemovedHere

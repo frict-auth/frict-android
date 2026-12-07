@@ -141,9 +141,11 @@ fun Signature.asSigner() = Signer { data ->
     sign()
 }
 
-fun deleteKeys(aliases: KeyAliases) = keyStore().run {
-    deleteEntry(aliases.device)
-    deleteEntry(aliases.approval)
+fun deleteKeys(aliases: KeyAliases) {
+    deleteKey(aliases.device)
+    deleteKey(aliases.approval)
 }
+
+fun deleteKey(alias: String) = keyStore().deleteEntry(alias)
 
 private fun keyStore(): KeyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }

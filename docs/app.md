@@ -70,11 +70,23 @@ key's authentication when it creates the key:
   two keys. The keys stay if the account can't be deleted, so no saved
   account is left without its keys.
 - If the server can't be reached or fails, the app says so and offers "Remove
-  anyway", which removes the account on this phone only. Cancel keeps it.
+  anyway". Cancel keeps the account.
+- "Remove anyway" deletes the account's label, unlock mode and
+  `approval_key`, and keeps its host, user ID and `device_key` as a pending
+  removal: the server still holds the enrollment and this install's FID, so
+  while another account keeps that FID valid, the removed user's logins would
+  otherwise push to this phone for good. A pending removal is not listed,
+  polled, sent the FID, or counted toward the 10 accounts.
+- On every app start, and on each push for its user ID, the app sends
+  `/device/v1/remove` again, signed with the kept `device_key`. On `200` or
+  `401` it deletes the pending removal, then the `device_key`. If Keystore has
+  lost the `device_key`, nothing can be signed, so the pending removal is
+  deleted.
 - After the last account is removed, the app calls
   `FirebaseInstallations.delete()`, as no account is left to push to, and
-  returns to the enrollment screen. Removing any other account keeps the
-  Firebase installation.
+  returns to the enrollment screen, whether or not a removal is pending: the
+  retry needs no FID, and FCM then rejects the old FID, so the server stops
+  pushing to it. Removing any other account keeps the Firebase installation.
 
 ## Key loss
 
@@ -116,8 +128,9 @@ key's authentication when it creates the key:
   challenge and shows what the server returns, never the push's contents. A
   notification can outlive its challenge; the app then shows nothing for it.
 - A push whose user ID matches no account (or more than one) makes no request
-  and posts nothing, so no other server learns of the sign-in.
-- Each push logs one `FrictPush` line: dropped (and why), not shown because
+  and posts nothing, so no other server learns of the sign-in. If it matches a
+  pending removal, the app only asks that server again to remove it (Removal).
+- Each push logs a `FrictPush` line: dropped (and why), not shown because
   notifications are off, or posted.
 - Polling still runs; a missed push is found by the next poll.
 - The app asks for the notification permission once it has an account. While
