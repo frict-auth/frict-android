@@ -87,7 +87,7 @@ case $MODE in
   fingerprint) MODE_LABEL="Fingerprint only" ;;
   *) echo "unknown mode $MODE; want screen-lock or fingerprint" >&2; exit 2 ;;
 esac
-FRICT_SERVER_COMMIT=${FRICT_SERVER_COMMIT:-de001a9372914536ca702622694259049f279524}
+FRICT_SERVER_COMMIT=${FRICT_SERVER_COMMIT:-b28695d73470056dbcd7832f3e9df711c0232de0}
 DIAGNOSTICS_DIR=${DIAGNOSTICS_DIR:-$ROOT/app/build/emulator-diagnostics}
 : "${ANDROID_SERIAL:?set ANDROID_SERIAL to the booted emulator}"
 API_HOST=10.0.2.2
