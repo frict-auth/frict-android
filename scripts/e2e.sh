@@ -66,9 +66,10 @@
 #    approve.
 # 7. Remove the last anyway: with the server unreachable, "Remove anyway" must
 #    return to the enrollment screen while the server still holds the device,
-#    and delete the app's Firebase installation. With the server back, the
-#    app's next start must remove the device on the server (/auth: 400, code
-#    40002), and the start after that must not ask again.
+#    and delete the app's Firebase installation. The server then removes the
+#    device itself, as if the app's earlier request had reached it. With the
+#    server back, the app's next start must take its 404 as already gone, and
+#    the start after that must not ask again.
 #
 # Needs docker and a booted, rootable emulator in ANDROID_SERIAL with screen
 # lock PIN; fingerprint also needs a strong biometric enrolled
@@ -86,7 +87,7 @@ case $MODE in
   fingerprint) MODE_LABEL="Fingerprint only" ;;
   *) echo "unknown mode $MODE; want screen-lock or fingerprint" >&2; exit 2 ;;
 esac
-FRICT_SERVER_COMMIT=${FRICT_SERVER_COMMIT:-2eb86104eb5207d1a2375c5b27bb0d818fed5357}
+FRICT_SERVER_COMMIT=${FRICT_SERVER_COMMIT:-b28695d73470056dbcd7832f3e9df711c0232de0}
 DIAGNOSTICS_DIR=${DIAGNOSTICS_DIR:-$ROOT/app/build/emulator-diagnostics}
 : "${ANDROID_SERIAL:?set ANDROID_SERIAL to the booted emulator}"
 API_HOST=10.0.2.2
@@ -788,14 +789,16 @@ remove_anyway "$admin_id"
 wait_for_text "Not enrolled"
 installation_deleted "$fid"
 echo "removing the last account deleted the Firebase installation"
+store remove "$admin_id"
+device_is "$admin_id" gone
+echo "the server removed the admin device without the app"
 server_back
 adb logcat -c
 adb shell am force-stop "$PACKAGE"
 adb shell am start -W -n "$PACKAGE/$ACTIVITY" >/dev/null
-retried "$admin_id" Removed
-device_is "$admin_id" gone
+retried "$admin_id" AlreadyGone
 removed_on_server "$admin_id"
-echo "the app's next start removed the admin device on the server"
+echo "the app's next start took the server's 404 as already gone"
 asked=$(signers /device/v1/remove | wc -l)
 adb logcat -c
 adb shell am force-stop "$PACKAGE"

@@ -66,11 +66,12 @@ key's authentication when it creates the key:
 
 - Remove is reached from the account's menu and asks for confirmation naming
   the account, then sends `/device/v1/remove` signed with its `device_key`.
-- On `200` or `401` (already gone) the app deletes the saved account, then its
-  two keys. The keys stay if the account can't be deleted, so no saved
+- On `200`, or `404` (already gone), the app deletes the saved account, then
+  its two keys. The keys stay if the account can't be deleted, so no saved
   account is left without its keys.
-- If the server can't be reached or fails, the app says so and offers "Remove
-  anyway". Cancel keeps the account.
+- If the server can't be reached, fails, or refuses the request (`401`: a
+  signature it rejects or a clock it finds off), the app says so and offers
+  "Remove anyway". Cancel keeps the account.
 - "Remove anyway" deletes the account's label, unlock mode and
   `approval_key`, and keeps its host, user ID and `device_key` as a pending
   removal: the server still holds the enrollment and this install's FID, so
@@ -79,7 +80,8 @@ key's authentication when it creates the key:
   polled, sent the FID, or counted toward the 10 accounts.
 - On every app start, and on each push for its user ID, the app sends
   `/device/v1/remove` again, signed with the kept `device_key`. On `200` or
-  `401` it deletes the pending removal, then the `device_key`. If Keystore has
+  `404` it deletes the pending removal, then the `device_key`; on anything
+  else, `401` included, it keeps both and asks again later. If Keystore has
   lost the `device_key`, nothing can be signed, so the pending removal is
   deleted.
 - After the last account is removed, the app calls

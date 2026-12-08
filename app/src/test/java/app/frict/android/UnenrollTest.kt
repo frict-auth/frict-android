@@ -83,16 +83,47 @@ class UnenrollTest {
         assertEquals(listOf("server told, 2 accounts here"), events)
     }
 
-    @Test
-    fun removalAgainstTheServerEndToEnd() {
+    /**
+     * Enrolls [own] on a [FakeFrictServer], then hands [test] the server and [own]'s
+     * [Approvals], signed with the enrolled device_key or, with [enrolledKey] false, another.
+     */
+    private fun againstTheServer(enrolledKey: Boolean = true, test: (FakeFrictServer, Approvals) -> Unit) =
         FakeFrictServer(own.userId, "unused").use { server ->
             val keys = SoftwareKeyMaker()
             val created = keys.create(own.keys, ByteArray(0), UnlockMode.FINGERPRINT_OR_SCREEN_LOCK)
             server.enrolled(keys.device.public, keys.approval.public)
-            val approvals = Approvals(own, DeviceApi(server.url), created.deviceSigner, { 1762345678L })
-            assertEquals(RemoveResult.Removed, removeAccount(own, approvals::remove, store, deleteKeys, deleteInstallation))
+            val signer = if (enrolledKey) created.deviceSigner else SoftwareKeyMaker().create(own.keys, ByteArray(0), UnlockMode.FINGERPRINT_OR_SCREEN_LOCK).deviceSigner
+            test(server, Approvals(own, DeviceApi(server.url), signer, { 1762345678L }))
+        }
+
+    private fun removeFrom(approvals: Approvals) = removeAccount(own, approvals::remove, store, deleteKeys, deleteInstallation)
+
+    @Test
+    fun removalAgainstTheServerEndToEnd() {
+        againstTheServer { server, approvals ->
+            assertEquals(RemoveResult.Removed, removeFrom(approvals))
             assertEquals(listOf(admin), store.accounts)
+            assertEquals(listOf(deleted(own)), events)
             assertEquals(listOf(REMOVE_PATH), server.requests.map { it.path })
+        }
+    }
+
+    @Test
+    fun anEnrollmentTheServerAnswers404ForIsRemovedHere() {
+        againstTheServer { _, approvals ->
+            assertEquals(ServerRemoval.Removed, approvals.remove())
+            assertEquals(RemoveResult.Removed, removeFrom(approvals))
+            assertEquals(listOf(admin), store.accounts)
+            assertEquals(listOf(deleted(own)), events)
+        }
+    }
+
+    @Test
+    fun anEnrollmentTheServerAnswers401ForIsKeptAndRemoveAnywayOffered() {
+        againstTheServer(enrolledKey = false) { _, approvals ->
+            assertEquals(RemoveResult.ServerNotTold("HTTP 401 unauthorized"), removeFrom(approvals))
+            assertEquals(listOf(own, admin), store.accounts)
+            assertEquals(emptyList<String>(), events)
         }
     }
 }

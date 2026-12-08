@@ -8,6 +8,7 @@
 //	store fid USER_ID          the device's stored FID
 //	store setfid USER_ID FID   replaces the stored FID
 //	store challenge USER_ID    the oldest pending challenge's ID
+//	store remove USER_ID       removes the user and its device, as /device/v1/remove
 //
 // Environment: E2E_DB (the database file).
 package main
@@ -57,8 +58,10 @@ func main() {
 			log.Fatalf("no pending challenge for %s", args[1])
 		}
 		fmt.Println(base64.RawURLEncoding.EncodeToString(cs[0].ID))
+	case len(args) == 2 && args[0] == "remove":
+		check(s.RemoveUser(ctx, args[1]))
 	default:
-		log.Fatal("usage: store device USER_ID | store fid USER_ID | store setfid USER_ID FID | store challenge USER_ID")
+		log.Fatal("usage: store device USER_ID | store fid USER_ID | store setfid USER_ID FID | store challenge USER_ID | store remove USER_ID")
 	}
 }
 

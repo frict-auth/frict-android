@@ -64,10 +64,13 @@ sealed interface AnswerResult {
 sealed interface ServerRemoval {
     data object Removed : ServerRemoval
 
-    /** 401: the server holds no enrollment this key signs for, or the clock is off. */
+    /** 404: the server holds no enrollment for this user ID. */
     data object AlreadyGone : ServerRemoval
 
-    /** The server could not be reached, failed, or refused the request; it may still hold the enrollment. */
+    /**
+     * The server could not be reached, failed, or refused the request, as with 401 for a
+     * signature it rejects or a clock it finds off; it may still hold the enrollment.
+     */
     data class NotTold(val reason: String) : ServerRemoval
 
     /** Keystore lost the device_key, so the server can never be told. */
@@ -173,7 +176,7 @@ fun removeEnrollment(api: DeviceApi, userId: String, deviceSigner: Signer, unixS
     return when {
         response == UpdateRequired -> UpdateRequired
         response is DeviceResponse.Ok && response.status == HttpURLConnection.HTTP_OK -> ServerRemoval.Removed
-        response is DeviceResponse.Ok && response.status == HttpURLConnection.HTTP_UNAUTHORIZED -> ServerRemoval.AlreadyGone
+        response is DeviceResponse.Ok && response.status == HttpURLConnection.HTTP_NOT_FOUND -> ServerRemoval.AlreadyGone
         else -> ServerRemoval.NotTold(describe(response))
     }
 }

@@ -127,6 +127,18 @@ class PendingRemovalTest {
     }
 
     @Test
+    fun aRetryTheServerAnswers401ForKeepsTheRecordAndDeviceKey() {
+        FakeFrictServer(own.userId, "unused").use { server ->
+            server.enrolled(p256().public, p256().public)
+            val removal = pending()
+            val tell = { r: PendingRemoval -> removeEnrollment(DeviceApi(server.url), r.userId, signerOf(p256()), { 1762345678L }) }
+            assertEquals(listOf(removal to ServerRemoval.NotTold("HTTP 401 unauthorized")), retryRemovals(listOf(removal), tell, store, deleteKey))
+            assertEquals(listOf(removal), store.pendingRemovals())
+            assertEquals(emptyList<String>(), events)
+        }
+    }
+
+    @Test
     fun aSignerThatLostItsKeyIsReportedAsKeyLost() {
         val lost = Signer { throw KeyLostException(LostKey.DEVICE_KEY) }
         assertEquals(ServerRemoval.KeyLost("the device_key is gone"), removeEnrollment(DeviceApi("http://127.0.0.1:9"), own.userId, lost, { 0 }))
