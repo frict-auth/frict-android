@@ -144,6 +144,12 @@ class EnrollerTest {
     }
 
     @Test
+    fun aRefusalDoesNotGuessWhy() {
+        assertEquals(R.string.enroll_refused, EnrollResult.Rejected(401).message())
+        for (status in listOf(400, 500, 503)) assertEquals(R.string.enroll_rejected, EnrollResult.Rejected(status).message())
+    }
+
+    @Test
     fun anUnsavedEnrollmentDeletesItsKeys() {
         store.writesSucceed = false
         assertEquals(EnrollResult.NotSaved, enroller.enroll(link, UnlockMode.FINGERPRINT_OR_SCREEN_LOCK))
