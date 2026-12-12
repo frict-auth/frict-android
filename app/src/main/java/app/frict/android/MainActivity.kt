@@ -85,6 +85,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import java.net.HttpURLConnection
 import java.util.concurrent.ConcurrentHashMap
 
 const val LICENSE_URL = "https://www.gnu.org/licenses/gpl-3.0.html"
@@ -797,7 +798,7 @@ class MainActivity : ComponentActivity() {
         EnrollResult.TooManyAccounts -> resources.getQuantityString(R.plurals.too_many_accounts, MAX_ACCOUNTS, MAX_ACCOUNTS)
         EnrollResult.NotAnActivationLink -> getString(R.string.not_an_activation_link)
         is EnrollResult.KeysUnavailable -> getString(R.string.keys_unavailable, result.message)
-        is EnrollResult.Rejected -> getString(R.string.enroll_rejected, result.status)
+        is EnrollResult.Rejected -> getString(result.message(), result.status)
         is EnrollResult.NetworkError -> getString(R.string.network_error, result.message)
         EnrollResult.NotSaved -> getString(R.string.not_saved)
         UpdateRequired -> getString(R.string.update_required)
@@ -805,6 +806,10 @@ class MainActivity : ComponentActivity() {
 }
 
 private const val TAG = "Frict"
+
+/** The server answers 401 to every refusal (code, attestation, signature, clock), so its text names them all. */
+fun EnrollResult.Rejected.message(): Int =
+    if (status == HttpURLConnection.HTTP_UNAUTHORIZED) R.string.enroll_refused else R.string.enroll_rejected
 
 /** What happened to this key, for an account whose approval_key [mode] unlocks. */
 fun LostKey.explanation(mode: UnlockMode): Int = when (this) {
