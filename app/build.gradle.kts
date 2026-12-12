@@ -83,6 +83,10 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.compose)
     implementation(libs.zxing.core)
+    constraints {
+        // play-services-basement still declares fragment 1.1.0, which Play Console flags as outdated.
+        implementation(libs.androidx.fragment)
+    }
     testImplementation(libs.junit)
     // android.jar only stubs org.json; local unit tests need a real implementation.
     testImplementation(libs.org.json)
