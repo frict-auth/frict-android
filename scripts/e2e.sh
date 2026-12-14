@@ -104,10 +104,12 @@ NAME=frict-android-e2e-$$
 . "$ROOT/scripts/adb.sh"
 
 work=$(mktemp -d)
+rotation=$(adb shell cmd window user-rotation | tr -d '\r')
 cleanup() {
   local status=$?
   set +e
   jobs -p | xargs -r kill
+  adb shell cmd window user-rotation "$rotation"
   mkdir -p "$DIAGNOSTICS_DIR"
   docker logs "$NAME-server" >"$DIAGNOSTICS_DIR/frict-server.log" 2>&1
   docker logs "$NAME-tls" >"$DIAGNOSTICS_DIR/frict-tls.log" 2>&1
@@ -431,7 +433,7 @@ rotate_keeps_sign_up() {
   for ((i = 0; i < 30; i++)); do
     screen=$(ui_dump)
     if grep -qF "rotation=\"$1\"" <<<"$screen"; then
-      if grep -qiF 'text="Enroll"' <<<"$screen"; then
+      if grep -qiF 'text="Activation link"' <<<"$screen"; then
         echo "rotation $1 reopened the enrollment form:" >&2
         grep -o 'text="[^"]\+"' <<<"$screen" >&2
         exit 1
@@ -451,10 +453,8 @@ if [[ $MODE == fingerprint ]]; then
   wait_for_text "$signup_message"
   wait_for_text "Back to sign-up"
   echo "the link-started enrollment offers Back to sign-up"
-  rotation=$(adb shell cmd window user-rotation | tr -d '\r')
   rotate_keeps_sign_up 1
   rotate_keeps_sign_up 0
-  adb shell cmd window user-rotation "$rotation"
   echo "rotating keeps Back to sign-up and does not reopen the used link"
 elif grep -qiF "text=\"Back to sign-up\"" <<<"$(ui_dump)"; then
   echo "the scanned enrollment offers Back to sign-up" >&2
@@ -481,15 +481,17 @@ echo "the app has a Firebase-registered FID"
 wait_server_fid "$user_id" "$fid"
 echo "the server holds the app's FID after enrollment"
 
-# activity_finished: waits for the app to hold no activity.
+# activity_finished: waits for the app to hold no activity. Live activities
+# are the "* Hist" lines; others, such as rotation history, outlive them.
 activity_finished() {
-  local i
+  local i live
   for ((i = 0; i < 15; i++)); do
-    grep -qF "$PACKAGE/$ACTIVITY" <<<"$(adb shell dumpsys activity activities)" || return 0
+    live=$(adb shell dumpsys activity activities | awk -v a="$PACKAGE/$ACTIVITY" '/\* Hist / && index($0, a)')
+    [[ -n $live ]] || return 0
     sleep 1
   done
   echo "the app still holds an activity 15s after Back to sign-up:" >&2
-  adb shell dumpsys activity activities | grep -F "$PACKAGE/" >&2
+  echo "$live" >&2
   return 1
 }
 
