@@ -41,6 +41,11 @@ How the app behaves, with the reason for a choice where it has one.
   has succeeded, else `no-fid` (a build without a Firebase project always
   sends `no-fid` and polls). The account is saved once the server accepts;
   otherwise the new keys are deleted.
+- After an enrollment from an opened link, once the account is named, the
+  account list says to return to the browser and offers "Back to sign-up",
+  which finishes the app's activity. Chrome opens the link in the app's own
+  task, so the browser is what shows next. Scanned, pasted or edited links
+  get no such offer.
 
 ### Unlock modes
 
