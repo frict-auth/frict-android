@@ -156,7 +156,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        takeLink(intent)
+        if (savedInstanceState == null) takeLink(intent) else restore(savedInstanceState)
         takeChallenge(intent)
         accountThread.execute {
             val saved = store.load()
@@ -279,6 +279,21 @@ class MainActivity : ComponentActivity() {
         resumed = false
         poller.stop()
         super.onPause()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_LINK, link.text)
+        outState.putBoolean(STATE_LINK_OPENED, link.opened)
+        outState.putBoolean(STATE_ADDING, adding)
+        outState.putBoolean(STATE_BACK_TO_SIGN_UP, backToSignUp)
+    }
+
+    private fun restore(state: Bundle) {
+        val text = state.getString(STATE_LINK).orEmpty()
+        if (state.getBoolean(STATE_LINK_OPENED)) link.open(text) else link.enter(text)
+        adding = state.getBoolean(STATE_ADDING)
+        backToSignUp = state.getBoolean(STATE_BACK_TO_SIGN_UP)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -827,6 +842,10 @@ class MainActivity : ComponentActivity() {
 }
 
 private const val TAG = "Frict"
+private const val STATE_LINK = "link"
+private const val STATE_LINK_OPENED = "link_opened"
+private const val STATE_ADDING = "adding"
+private const val STATE_BACK_TO_SIGN_UP = "back_to_sign_up"
 
 /** The server answers 401 to every refusal (code, attestation, signature, clock), so its text names them all. */
 fun EnrollResult.Rejected.message(): Int =

@@ -17,6 +17,8 @@
 #    Only an enrollment started from an opened link (fingerprint) must say
 #    "Account added. Return to your browser to finish signing in." with a
 #    "Back to sign-up" button, and tapping it must finish the app's activity.
+#    Rotating the screen after it must keep that button and must not reopen
+#    the enrollment form with the used link.
 #    The server must hold the app's Firebase Installation ID, registered with
 #    Firebase (which the dev API key's package and certificate restriction
 #    allows), and get it again on the app's next start.
@@ -420,12 +422,40 @@ enroll() {
   tap_text Save
   wait_for_text "$(label_of "$1")"
 }
+# rotate_keeps_sign_up N: locks the screen at rotation N, which recreates the
+# activity, and requires the account list with Back to sign-up, not the
+# enrollment form.
+rotate_keeps_sign_up() {
+  local i screen
+  adb shell cmd window user-rotation lock "$1"
+  for ((i = 0; i < 30; i++)); do
+    screen=$(ui_dump)
+    if grep -qF "rotation=\"$1\"" <<<"$screen"; then
+      if grep -qiF 'text="Enroll"' <<<"$screen"; then
+        echo "rotation $1 reopened the enrollment form:" >&2
+        grep -o 'text="[^"]\+"' <<<"$screen" >&2
+        exit 1
+      fi
+      grep -qiF 'text="Back to sign-up"' <<<"$screen" && return 0
+    fi
+    sleep 1
+  done
+  echo "no Back to sign-up at rotation $1 within 30s; it shows:" >&2
+  grep -o 'rotation="[0-9]"\|text="[^"]\+"' <<<"$screen" >&2
+  exit 1
+}
+
 enroll "$user_id" "$link" android-e2e
 signup_message="Account added. Return to your browser to finish signing in."
 if [[ $MODE == fingerprint ]]; then
   wait_for_text "$signup_message"
   wait_for_text "Back to sign-up"
   echo "the link-started enrollment offers Back to sign-up"
+  rotation=$(adb shell cmd window user-rotation | tr -d '\r')
+  rotate_keeps_sign_up 1
+  rotate_keeps_sign_up 0
+  adb shell cmd window user-rotation "$rotation"
+  echo "rotating keeps Back to sign-up and does not reopen the used link"
 elif grep -qiF "text=\"Back to sign-up\"" <<<"$(ui_dump)"; then
   echo "the scanned enrollment offers Back to sign-up" >&2
   exit 1
