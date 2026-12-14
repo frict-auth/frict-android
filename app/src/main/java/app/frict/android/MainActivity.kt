@@ -105,7 +105,7 @@ private class AccountUi(val account: Account) {
 }
 
 class MainActivity : ComponentActivity() {
-    private var link by mutableStateOf("")
+    private val link = EnrollLink()
     private var unlockMode by mutableStateOf(UnlockMode.FINGERPRINT_OR_SCREEN_LOCK)
     private val accounts = mutableStateListOf<AccountUi>()
 
@@ -127,6 +127,9 @@ class MainActivity : ComponentActivity() {
     private var labelDraft by mutableStateOf("")
 
     private var showingAbout by mutableStateOf(false)
+
+    /** The last account was enrolled from an opened link, whose browser sign-up waits for the person. */
+    private var backToSignUp by mutableStateOf(false)
 
     /** An account whose lost key is being explained. */
     private var explainingKeyLoss by mutableStateOf<AccountUi?>(null)
@@ -287,7 +290,7 @@ class MainActivity : ComponentActivity() {
     private fun takeLink(intent: Intent?) {
         if (intent?.action != Intent.ACTION_VIEW) return
         intent.dataString?.let {
-            link = it
+            link.open(it)
             adding = true
         }
     }
@@ -328,8 +331,8 @@ class MainActivity : ComponentActivity() {
         }
         OutlinedButton(onClick = ::scan, enabled = !busy) { Text(stringResource(R.string.scan_qr_code)) }
         OutlinedTextField(
-            value = link,
-            onValueChange = { link = it },
+            value = link.text,
+            onValueChange = link::enter,
             label = { Text(stringResource(R.string.activation_link)) },
             modifier = Modifier.fillMaxWidth(),
         )
@@ -339,7 +342,7 @@ class MainActivity : ComponentActivity() {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             if (accounts.isNotEmpty()) OutlinedButton(onClick = ::stopAdding, enabled = !busy) { Text(stringResource(R.string.cancel)) }
-            Button(onClick = ::enroll, enabled = !busy && link.isNotBlank()) { Text(stringResource(R.string.enroll)) }
+            Button(onClick = ::enroll, enabled = !busy && link.text.isNotBlank()) { Text(stringResource(R.string.enroll)) }
         }
         status?.let { Text(it) }
     }
@@ -374,7 +377,7 @@ class MainActivity : ComponentActivity() {
 
     private fun stopAdding() {
         adding = false
-        link = ""
+        link.clear()
         status = null
     }
 
@@ -384,7 +387,7 @@ class MainActivity : ComponentActivity() {
             activity = this,
             onLink = {
                 scanning = false
-                link = it
+                link.enter(it)
                 status = getString(R.string.scanned)
             },
             onNotAnActivationLink = { status = getString(R.string.scanned_not_an_activation_link) },
@@ -426,6 +429,22 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
+    private fun BackToSignUp() {
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            ),
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.back_to_signup_message), style = MaterialTheme.typography.bodyLarge)
+                Button(onClick = ::finish, modifier = Modifier.align(Alignment.End)) { Text(stringResource(R.string.back_to_signup)) }
+            }
+        }
+    }
+
+    @Composable
     private fun NotificationsOffWarning(off: NotificationsOff) {
         val text = when (off) {
             NotificationsOff.APP -> R.string.notifications_off
@@ -441,6 +460,7 @@ class MainActivity : ComponentActivity() {
     private fun AccountList() {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
+            if (backToSignUp) BackToSignUp()
             notificationsOff?.let { NotificationsOffWarning(it) }
             val pending = accounts.filter { it.challenge != null && it.keyLost == null }
             for (ui in pending) ChallengeCard(ui, ui.challenge ?: continue)
@@ -607,7 +627,7 @@ class MainActivity : ComponentActivity() {
     private fun removed(ui: AccountUi) {
         accounts.remove(ui)
         shownIds.remove(ui.account)
-        link = ""
+        link.clear()
         status = getString(R.string.removed, ui.account.name)
     }
 
@@ -757,7 +777,7 @@ class MainActivity : ComponentActivity() {
         }
         busy = true
         status = null
-        val target = link
+        val target = link.text
         val enroller = Enroller(
             keys = KeystoreKeyMaker(packageManager.hasSystemFeature(PackageManager.FEATURE_STRONGBOX_KEYSTORE)),
             deleteKeys = ::deleteKeys,
@@ -785,7 +805,8 @@ class MainActivity : ComponentActivity() {
 
     private fun enrolled(account: Account) {
         adding = false
-        link = ""
+        backToSignUp = link.opened
+        link.clear()
         status = null
         accounts.add(AccountUi(account))
         pushToAccounts()
