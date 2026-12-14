@@ -14,6 +14,9 @@
 #    "<username> @ <host>"; it is saved as suggested. The enrollment screen
 #    and the account list must show "Frict <versionName> (<versionCode>)" as
 #    the package manager reports them for the installed app.
+#    Only an enrollment started from an opened link (fingerprint) must say
+#    "Account added. Return to your browser to finish signing in." with a
+#    "Back to sign-up" button, and tapping it must finish the app's activity.
 #    The server must hold the app's Firebase Installation ID, registered with
 #    Firebase (which the dev API key's package and certificate restriction
 #    allows), and get it again on the app's next start.
@@ -418,6 +421,17 @@ enroll() {
   wait_for_text "$(label_of "$1")"
 }
 enroll "$user_id" "$link" android-e2e
+signup_message="Account added. Return to your browser to finish signing in."
+if [[ $MODE == fingerprint ]]; then
+  wait_for_text "$signup_message"
+  wait_for_text "Back to sign-up"
+  echo "the link-started enrollment offers Back to sign-up"
+elif grep -qiF "text=\"Back to sign-up\"" <<<"$(ui_dump)"; then
+  echo "the scanned enrollment offers Back to sign-up" >&2
+  exit 1
+else
+  echo "the scanned enrollment does not offer Back to sign-up"
+fi
 approves_with() { echo "Approves with ${1,,}"; }
 wait_for_desc "$(approves_with "$MODE_LABEL")"
 scroll_down
@@ -437,8 +451,24 @@ echo "the app has a Firebase-registered FID"
 wait_server_fid "$user_id" "$fid"
 echo "the server holds the app's FID after enrollment"
 
+# activity_finished: waits for the app to hold no activity.
+activity_finished() {
+  local i
+  for ((i = 0; i < 15; i++)); do
+    grep -qF "$PACKAGE/$ACTIVITY" <<<"$(adb shell dumpsys activity activities)" || return 0
+    sleep 1
+  done
+  echo "the app still holds an activity 15s after Back to sign-up:" >&2
+  adb shell dumpsys activity activities | grep -F "$PACKAGE/" >&2
+  return 1
+}
+
 admin_username=android-e2e-admin
 if [[ $MODE == fingerprint ]]; then
+  scroll_up
+  tap_text "Back to sign-up"
+  activity_finished
+  echo "Back to sign-up finished the app's activity"
   adb shell am start -W -a android.intent.action.VIEW -d "'$link'" "$PACKAGE" >/dev/null
   wait_for_text "Add an account"
   tap_text Enroll

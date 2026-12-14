@@ -40,6 +40,12 @@ scroll_down() {
   adb shell input swipe $((w / 2)) $((h * 3 / 4)) $((w / 2)) $((h / 4)) 300
 }
 
+scroll_up() {
+  local w h
+  IFS=x read -r w h <<<"$(adb shell wm size | sed -n 's/.*: //p' | tail -1 | tr -d '\r')"
+  adb shell input swipe $((w / 2)) $((h / 4)) $((w / 2)) $((h * 3 / 4)) 300
+}
+
 # dismiss_anr SCREEN: taps Wait if SCREEN (a ui_dump) shows an "isn't
 # responding" dialog, which a loaded machine raises now and then.
 dismiss_anr() {
