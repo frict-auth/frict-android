@@ -11,6 +11,8 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.security.KeyPairGenerator
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ThreadPoolExecutor
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -55,12 +57,15 @@ class KeyLostTest {
 
     private fun waitFor(s: String) = compose.waitUntil(WAIT_MS) { compose.onAllNodes(hasText(s)).fetchSemanticsNodes().isNotEmpty() }
 
+    /** Only the approval_key is lost, which polls, signed with the device_key, never notice. */
+    private fun keepLostDeviceKey() = KeyPairGenerator.getInstance("EC", "AndroidKeyStore").run {
+        initialize(deviceKeySpec(lost.keys.device, ByteArray(16), strongBox = false))
+        generateKeyPair()
+    }
+
     @Test
     fun lostApprovalKeyBlocksOnlyItsAccountWhoseOnlyWayOnIsRemovalServerFirst() {
-        KeyPairGenerator.getInstance("EC", "AndroidKeyStore").run {
-            initialize(deviceKeySpec(lost.keys.device, ByteArray(16), strongBox = false))
-            generateKeyPair()
-        }
+        keepLostDeviceKey()
         ActivityScenario.launch(MainActivity::class.java).use {
             waitFor(text(R.string.key_lost_title))
             compose.onAllNodesWithText(text(R.string.key_lost_title)).assertCountEquals(1)
@@ -79,6 +84,24 @@ class KeyLostTest {
         }
         assertEquals(listOf(healthy), store.load())
         assertNull(lostApprovalKey(healthy.keys.approval))
+    }
+
+    @Test
+    fun approvalKeyLossIsShownWhenTheAccountsLoadLate() {
+        keepLostDeviceKey()
+        // The accounts load once the resumed activity's other threads are done.
+        val loading = CountDownLatch(1)
+        accountThread.execute { loading.await() }
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use {
+                compose.waitUntil(WAIT_MS) { (requestThreads as ThreadPoolExecutor).activeCount == 0 }
+                InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+                loading.countDown()
+                waitFor(text(R.string.key_lost_title))
+            }
+        } finally {
+            loading.countDown()
+        }
     }
 
     @Test
