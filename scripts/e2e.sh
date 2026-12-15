@@ -627,8 +627,7 @@ removed_on_server() {
 
 if [[ $MODE == screen-lock ]]; then
   notifications_off="Notifications are off for Frict, so sign-in requests show only while Frict is open."
-  adb shell pm revoke "$PACKAGE" android.permission.POST_NOTIFICATIONS
-  adb shell am start -W -n "$PACKAGE/$ACTIVITY" >/dev/null
+  restart_revoked "$PACKAGE" "$ACTIVITY" android.permission.POST_NOTIFICATIONS
   wait_for_text "Don’t allow"
   tap_text "Don’t allow"
   wait_for_text "$notifications_off"

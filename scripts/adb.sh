@@ -182,3 +182,26 @@ disable_soft_keyboards() {
   echo "soft keyboards still enabled: $ids" >&2
   return 1
 }
+
+# has_activity PACKAGE: whether the activity manager holds an activity of PACKAGE.
+has_activity() {
+  grep -qE "ActivityRecord\{[0-9a-f]+ u0 ${1//./\\.}/" <<<"$(adb shell dumpsys activity activities)"
+}
+
+# restart_revoked PACKAGE ACTIVITY PERMISSION: with ACTIVITY on screen, revokes PERMISSION and
+# starts ACTIVITY again. The revoke kills the app after it returns; a start before the killed
+# activity is gone lands on it and leaves the home screen up.
+restart_revoked() {
+  local i
+  has_activity "$1" || { echo "$1 has no activity to restart" >&2; return 1; }
+  adb shell pm revoke "$1" "$3"
+  for ((i = 0; i < 30; i++)); do
+    if ! has_activity "$1"; then
+      adb shell am start -W -n "$1/$2" >/dev/null
+      return 0
+    fi
+    sleep 0.5
+  done
+  echo "$1's activity is still there 15 s after revoking $3" >&2
+  return 1
+}

@@ -203,11 +203,11 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         resumed = true
         notificationsOff = notificationsOff(applicationContext)
-        requestThreads.execute { checkApprovalKeys() }
+        accountThread.execute { checkApprovalKeys() }
         poller.start()
     }
 
-    /** Off the main thread: whether Keystore still holds a usable approval_key for each account. */
+    /** On accountThread, after the accounts load: whether Keystore still holds a usable approval_key for each account. */
     private fun checkApprovalKeys() {
         for (account in store.load()) {
             val lost = try {
