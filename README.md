@@ -29,6 +29,15 @@ This repository is the Android app. The iOS app is
 [frict-server](https://github.com/frict-auth/frict-server).
 Privacy policy: <https://privacy.frict.app/>.
 
+## Get the app
+
+Frict for Android is in closed testing on Google Play:
+
+1. Join the testers group: <https://groups.google.com/g/frict-testers>
+2. Opt in and install from Play: <https://play.google.com/apps/testing/app.frict.android>
+
+Use the same Google account for both.
+
 ## Build and test
 
 Needs JDK 21 and an Android SDK in `ANDROID_HOME`.
