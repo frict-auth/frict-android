@@ -1,17 +1,17 @@
 [versions]
-agp = "9.5.2"
-kotlin = "2.4.21"
+agp = "9.5.3"
+kotlin = "2.5.0"
 activityCompose = "1.8.0"
-composeBom = "2026.11.01"
+composeBom = "2026.12.00"
 junit = "4.13.2"
-orgJson = "20260814"
+orgJson = "20261213"
 androidxJunit = "1.1.5"
-firebaseBom = "35.2.0"
+firebaseBom = "35.3.0"
 googleServices = "4.6.0"
 espressoCore = "3.7.0"
 camerax = "1.6.2"
-zxing = "3.5.4"
-fragment = "1.9.1"
+zxing = "3.6.0"
+fragment = "1.9.2"
 
 [libraries]
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
